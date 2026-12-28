@@ -93,3 +93,10 @@ def test_retain_full_repeat_and_reject_changed_plan(tmp_path, monkeypatch):
     write_json(path, changed)
     with pytest.raises(StageError):
         bench.series(tmp_path, dest, create=False)
+
+
+def test_foreign_library_must_match_the_reviewed_native_binary(tmp_path):
+    other = tmp_path / "libjepa_pusht.dylib"
+    other.write_bytes(b"untimed build")
+    with pytest.raises(StageError, match="runtime"):
+        bench.audit_archived(ROOT, other)

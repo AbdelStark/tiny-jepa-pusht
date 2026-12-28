@@ -121,9 +121,15 @@ the published checksum file. Verify staged artifacts by unpacking into
 an empty directory. Check version agreement, a complete file allowlist,
 absence of secrets, [licence records](../spec/06-security.md#distribution),
 candidate gate, report, control-qualified timings and static bundle
-identity. A reviewed tag job reruns `make release-check` without publishing
-on failure. A manual release step with scoped writes may attach the
-verified files to the immutable tag. Deployment is separately approved
+identity. The approved host runs `make release-check` on clean source and
+again at the reviewed tag. Do not register the measurement workstation to
+accept remote jobs. Bind the release to the checksum digest in the
+protected annotated tag. A separate read-only job tests the tagged source
+and compares the transferred archives with the digest, sources and measured
+library. The [handoff](../REPRODUCE.md#archive-handoff) treats the temporary
+inventory branch as untrusted input. Fail closed on any mismatch.
+A manual release step with scoped writes may attach only the verified
+files to the immutable tag. Deployment is separately approved
 and copies exactly the verified static archive. Keep the prior complete
 bundle for a tested rollback. On first release withdraw the page if no
 previous verified bundle exists. Never silently repoint a tag.

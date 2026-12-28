@@ -435,16 +435,17 @@ record the two approvals for v1.0.0. Recheck both on any change to the covered a
    complete records for Q1. In a local version-only rehearsal the native
    library hash changed while all tested plan fields and the module bytes
    stayed equal. Do not copy timing approval across a version change.
-5. Provision a trusted, isolated release runner matching the timing host.
-   Restrict creation, deletion and updates of `v1.*` tags. Require independent
-   approval for the verification, publication and deployment environments.
-   Check the [verification workflow](../.github/workflows/release.yml) has
-   read-only source access and grants publication only to its final job.
-6. Run `make release-check` on the reviewed release commit. With a protected
-   tag pointing to that commit on main history, rehearse verification with
-   `publish` disabled. Compare the manifest against the review and keep the
-   digest of `SHA256SUMS` separately. For manual publication verify the new
-   job's digest before approving its write step. Never move or reuse a tag.
+5. Restrict tag creation to the maintainer and forbid changes and deletion.
+   Keep the timing host off the public job queue. Protect the verification,
+   publication and deployment environments separately. Limit each to the
+   release tag, plus main for withdrawal in the deployment environment.
+   Require maintainer authorization for verification, publication and deployment.
+   Record who authorized the release. Distinguish an owner-operated release
+   from review by a second person.
+6. Follow the [archive handoff](#archive-handoff) to transfer and rehearse
+   the exact files. Compare the two verification results and select `publish`
+   only after review. The [workflow](../.github/workflows/release.yml) grants
+   write access only to the final job. Never move or reuse a tag.
 7. Download to an empty directory. Verify the separately recorded digest,
    check each listed file, replay the installed smoke vector and check the
    model, module and task hashes. Retain the whole site and its checksum
@@ -455,6 +456,46 @@ record the two approvals for v1.0.0. Recheck both on any change to the covered a
    Confirm the full directory and six-task replay. Without a verified prior
    release select `withdraw` on main and confirm a noninteractive page.
    Preserve the affected tag and evidence and follow [private reporting](../SECURITY.md#private-reporting).
+
+### Archive handoff
+
+The reference host and the read-only verification job have different roles.
+The former runs the built native library and compares it with its own
+timing records. The latter rebuilds and tests the source independently,
+then checks the archived library against those records without executing
+foreign code. A check on another platform cannot qualify a timing host.
+
+1. In two clean checkouts of the same reviewed main commit on the authorized
+   machine, run `make release-check`. Run `shasum -a 256 -c SHA256SUMS` in
+   each `build/release` and compare the entire directories. On any failure
+   discard the staging attempt. Verify the nine files against `release.json`
+   and record the digest of `SHA256SUMS` outside the directory.
+2. Transfer only those nine **already approved public files** through a
+   temporary orphan branch `release-inventory/v1.0.0`. Start from an empty
+   directory, copy the nine files, create a root commit without workflows,
+   and push the new branch. No source merge, private input or signing secret
+   crosses this boundary. Treat this branch as untrusted transport.
+3. On the exact source commit create a protected annotated tag with subject
+   `SHA256SUMS <64 lowercase hex digits>`. Use the independently recorded
+   digest. Push only this tag. Re-run `make release-check` from that tag on
+   the reference host and compare the output to the sealed inventory.
+   The tag push also triggers a nonpublishing verification run. Its source
+   job rejects a lightweight tag, incorrect version, unprotected ref,
+   malformed digest or commit outside main history.
+4. The read-only job runs the test suite, rebuilds the module and checks
+   parity, installation and the served page before downloading the transfer.
+   It verifies the tag digest, exact filenames, source references, archive
+   members, notices, controller, module, approved timing series and native
+   library hash. The native CLI is bound by the reviewed archive digest.
+   Rehearse locally by copying the files to an empty `build/transfer` and
+   running `uv run --offline --frozen python -m checks.release audit` in
+   `python/` with `CHECKSUMS_SHA256` set to the independent digest.
+5. For publication dispatch the workflow on that tag with `publish` enabled.
+   It repeats verification and passes only the verified files to the write
+   job. After download and comparison remove the temporary branch if its
+   tip is still the reviewed transfer commit. The protected tag, archived
+   package set and checksums remain available. A later audit uses a fresh
+   download. Changes require a new version.
 
 ## Frozen run of 2026-12-28
 

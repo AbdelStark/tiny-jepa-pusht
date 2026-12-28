@@ -197,3 +197,40 @@ def test_verified_download_and_whole_site_rollback(tmp_path, monkeypatch):
     (folder / "unknown").write_bytes(b"rogue")
     with pytest.raises(StageError):
         release.verify_download(folder, package.VERSION, commit, outer)
+
+
+def test_seal_requires_an_annotated_tag_for_this_commit(tmp_path):
+    steps = _workflow("release")["jobs"]["source"]["steps"]
+    guard = next(step["run"] for step in steps if step.get("id") == "seal")
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init")
+    git("config", "user.name", "Release test")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    git("config", "tag.gpgsign", "false")
+    git("commit", "--allow-empty", "-m", "release")
+    digest = "f1" * 32
+    git("tag", "light")
+    git("tag", "-a", "missing", "-m", "no digest")
+    git("tag", "-a", "trailing", "-m", f"SHA256SUMS {digest} extra")
+    git("tag", "-a", "v1.0.0", "-m", f"SHA256SUMS {digest}")
+    receipt = tmp_path / "outputs"
+
+    def accepts(tag):
+        result = subprocess.run(
+            ["/bin/bash", "-ec", guard],
+            cwd=tmp_path,
+            env={"GITHUB_REF": "refs/tags/" + tag, "GITHUB_OUTPUT": str(receipt)},
+            check=False,
+        )
+        return result.returncode == 0
+
+    for tag in ("light", "missing", "trailing"):
+        assert not accepts(tag)
+    assert accepts("v1.0.0")
+    git("commit", "--allow-empty", "-m", "next")
+    assert not accepts("v1.0.0")
+    assert receipt.read_text() == "digest=" + digest + "\n"

@@ -16,6 +16,7 @@ from jepa_pusht.bundle import validate_bundle
 from jepa_pusht.distribution import INVENTORY, cleared
 from jepa_pusht.errors import StageError
 from jepa_pusht.gate import verified_evidence
+from jepa_pusht.native import library_path
 from jepa_pusht.provenance import (
     COMMIT,
     LOCKS,
@@ -199,6 +200,30 @@ def stage(root):
     print("Verified build/release/SHA256SUMS", digest)
 
 
+def audit(root, directory, digest):
+    """Verify a sealed release on a different host. Never execute transferred files."""
+    commit, dirty = git_state(root)
+    require(not dirty and cleared(root), "source", "E_GATE")
+    record = verify_download(directory, docs.versions(root), commit, digest)
+    for item in source_refs(record):
+        verify_ref(resolve_output(root, item["path"]), item)
+    exact((directory / NOTES).read_bytes(), (root / NOTES).read_bytes(), "notes")
+    exact(record["target"], "aarch64-apple-darwin", "target")
+    assets = package.sources(root)
+    native = assets.pop(package.native_name())
+    del native[library_path().name]
+    name = f"native-{record['version']}-{record['target']}.tar.gz"
+    library = "libjepa_pusht.dylib"
+    assets[name] = {**native, library: None, "jepa-plan": None}
+    with tempfile.TemporaryDirectory() as work:
+        scratch = Path(work).resolve()
+        package.unpack_all(root, directory, assets, scratch)
+        validate_bundle(scratch / package.SITE, root=root, release=True)
+        timings = bench.audit_archived(root, scratch / name / library)
+        exact(record["timings"], timings, "timings")
+    print("Verified archived binaries, recorded timings and source against", digest)
+
+
 def site(root, previous, destination, digest=None):
     """Stage a complete verified archive or a noninteractive withdrawal page in an empty location."""
     require(not destination.exists() and not destination.is_symlink(), "destination")
@@ -231,6 +256,8 @@ if __name__ == "__main__":
             protected=os.environ.get("PROTECTED") == "true",
             trusted=os.environ.get("TRUSTED") == "true",
         )
+    elif sys.argv[1:] == ["audit"]:
+        audit(root, root / "build/transfer", os.environ["CHECKSUMS_SHA256"])
     elif sys.argv[1:] == ["site"]:
         site(root, root / "build/download", root / "build/site", os.environ["CHECKSUMS_SHA256"])
     elif sys.argv[1:] == ["withdraw"]:
