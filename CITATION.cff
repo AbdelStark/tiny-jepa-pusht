@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "Cite the software version and source commit. For measurements include the protocol and full model digest."
+type: software
+title: Tiny JEPA for Push-T
+authors:
+  - name: tiny-jepa-pusht contributors
+repository-code: "https://github.com/AbdelStark/tiny-jepa-pusht"
+version: "0.2.0"
+license: MIT

@@ -64,3 +64,4 @@ settings and seed. It excludes training, renderer differences and contacts.
 Project code uses the [MIT license](LICENSE). Upstream artifacts have their
 own terms. See the [distribution policy](docs/spec/06-security.md#distribution)
 before sharing any derived model, task data or simulator bundle.
+[Contributing](CONTRIBUTING.md) · [Conduct](CODE_OF_CONDUCT.md) · [Private reporting](SECURITY.md) · [Citation](CITATION.cff) · [Changes](CHANGELOG.md) · [Notices](NOTICE)
