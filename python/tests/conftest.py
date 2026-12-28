@@ -37,6 +37,9 @@ def export_random(
         action_mean=np.array([-0.0078, 0.0069]), action_std=np.array([0.208, 0.206]),
         cem=SMALL_CEM, smoke=True,
     )  # fmt: skip
+    # Compare against a separately fused float graph. Export never mutates its caller.
+    student.fuse_batchnorm()
+    student.set_bits(bits)
     return student, file
 
 

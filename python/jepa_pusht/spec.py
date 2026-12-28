@@ -1,5 +1,7 @@
 """Constants shared by training, export and the integer reference."""
 
+import math
+
 IMG_SIZE = 64
 ACTION_DIM = 2
 ACTION_BLOCK = 5
@@ -36,3 +38,8 @@ def valid_cem(
         and samples * iters <= 16384
         and 1 <= min_std <= init_std <= 65535
     )
+
+
+def rate(base: float, s: int, steps: int) -> float:
+    warmup = min(500, max(1, steps // 10))
+    return base * min((s + 1) / warmup, 0.5 * (1 + math.cos(math.pi * s / steps)))

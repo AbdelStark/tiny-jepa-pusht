@@ -8,7 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from jepa_pusht.errors import fail
-from jepa_pusht.spec import ACT_MAX, ACTION_LIMIT, MAX_SHIFT
+from jepa_pusht.spec import ACT_MAX, ACTION_LIMIT, MAX_SHIFT, MULT_BITS
 
 Wide = NDArray[np.int64]
 
@@ -50,3 +50,30 @@ def round_div(num: Wide, den: int) -> Wide:
 def isqrt(value: Wide) -> Wide:
     flat = np.asarray(value, dtype=np.int64)
     return np.array([math.isqrt(max(int(v), 0)) for v in flat.ravel()]).reshape(flat.shape)
+
+
+def fixed_multipliers(real: NDArray[np.float64]) -> tuple[NDArray[np.int32], int]:
+    """Approximate each ``real[i]`` by ``mult[i] / 2**shift`` with mult < 2**MULT_BITS."""
+    if (
+        not isinstance(real, np.ndarray)
+        or real.dtype != np.float64
+        or real.ndim != 1
+        or real.size == 0
+    ):
+        fail("E_INPUT", "ratio")
+    if not np.all(np.isfinite(real)) or np.any(real <= 0) or real.max() >= 1 << MULT_BITS:
+        fail("E_NUMERIC", "ratio")
+    shift = MULT_BITS - 1 - math.floor(math.log2(real.max()))
+    shift = min(max(shift, 0), MAX_SHIFT)
+    mult = np.rint(real * 2.0**shift)
+    if mult.max() == 1 << MULT_BITS:
+        shift -= 1
+        mult = np.rint(real * 2.0**shift)
+    if (
+        shift < 0
+        or np.any(mult < 1)
+        or mult.max() >= 1 << MULT_BITS
+        or np.any(np.abs(mult / 2.0**shift - real) > 2.0 ** (-shift - 1) + np.spacing(real))
+    ):
+        fail("E_NUMERIC", "multiplier")
+    return mult.astype(np.int32), shift

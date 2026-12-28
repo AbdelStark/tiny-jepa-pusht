@@ -32,7 +32,7 @@ lint: ## Ruff, rustfmt and clippy
 	cd rust && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
 
 types: ## Strict public signatures and evidence record types
-	$(RUN) mypy --strict jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline}.py checks/public_api.py
+	$(RUN) mypy --strict jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline,records}.py checks/public_api.py
 
 abi: native ## Compile, link and execute the public C interface
 	mkdir -p build

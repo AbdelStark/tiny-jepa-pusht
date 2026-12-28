@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import math
-
 import numpy as np
 import torch
 
 from jepa_pusht.errors import fail
-from jepa_pusht.spec import MAX_SHIFT, MULT_BITS
+from jepa_pusht.fixedpoint import fixed_multipliers as fixed_multipliers
 
 QMAX = {8: 127, 4: 7}
 # Clip candidates as fractions of the channel's max |w|. At 8 bits clipping never helps.
@@ -62,30 +60,3 @@ def quantize_weight(weight: torch.Tensor, bits: int) -> tuple[np.ndarray, np.nda
     scale = weight_scale(weight, bits)
     q = (weight / scale).round().clamp(-QMAX[bits], QMAX[bits])
     return q.numpy().astype(np.int8), scale.flatten().numpy().astype(np.float64)
-
-
-def fixed_multipliers(real: np.ndarray) -> tuple[np.ndarray, int]:
-    """Approximate each ``real[i]`` by ``mult[i] / 2**shift`` with mult < 2**MULT_BITS."""
-    if (
-        not isinstance(real, np.ndarray)
-        or real.dtype != np.float64
-        or real.ndim != 1
-        or real.size == 0
-    ):
-        fail("E_INPUT", "ratio")
-    if not np.all(np.isfinite(real)) or np.any(real <= 0) or real.max() >= 1 << MULT_BITS:
-        fail("E_NUMERIC", "ratio")
-    shift = MULT_BITS - 1 - math.floor(math.log2(real.max()))
-    shift = min(max(shift, 0), MAX_SHIFT)
-    mult = np.rint(real * 2.0**shift)
-    if mult.max() == 1 << MULT_BITS:
-        shift -= 1
-        mult = np.rint(real * 2.0**shift)
-    if (
-        shift < 0
-        or np.any(mult < 1)
-        or mult.max() >= 1 << MULT_BITS
-        or np.any(np.abs(mult / 2.0**shift - real) > 2.0 ** (-shift - 1) + np.spacing(real))
-    ):
-        fail("E_NUMERIC", "multiplier")
-    return mult.astype(np.int32), shift

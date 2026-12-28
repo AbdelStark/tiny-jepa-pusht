@@ -44,6 +44,7 @@ from jepa_pusht.provenance import (
     write_json,
 )
 from jepa_pusht.spec import ACTION_BLOCK, ACTION_SPAN, HORIZON, TEACHER_LATENT
+from jepa_pusht.spec import rate as rate
 from jepa_pusht.student import Student, StudentConfig, load_checkpoint, save_checkpoint
 
 LOG_EVERY = 500
@@ -361,11 +362,6 @@ def validate(
         }
     finally:
         student.train(previous)
-
-
-def rate(base: float, s: int, steps: int) -> float:
-    warmup = min(500, max(1, steps // 10))
-    return base * min((s + 1) / warmup, 0.5 * (1 + math.cos(math.pi * s / steps)))
 
 
 def batch_loss(
