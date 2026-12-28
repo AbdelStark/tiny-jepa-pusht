@@ -425,6 +425,38 @@ including path, byte count and hash. Release validation recomputes the
 distributions, host and binary identities. A diagnostic control without a
 paired candidate and review does not satisfy this step.
 
+### Motion release verification
+
+A clean [rebuild at 77cb4bc](https://github.com/AbdelStark/tiny-jepa-pusht/tree/77cb4bcfbbd424bbe4c0a7247cb34a725741a0a3)
+started with the verified 36 archived label shards and their receipts.
+It repeated the base 17,500 updates, validated the projections and
+checkpoints and ran the 18,400 adaptation updates. The exported graph
+and calibration file matched byte for byte. This check reused the labels.
+The screening pass matched all 950 starts after 20 substitutions. The
+private-input replay matched all 22 non-mixed policy and seed combinations
+on those episodes and ten on the generated pushes. The construction replay
+reached all 190 goals. Both graphs matched the recorded forecasts at all
+six boundaries on both cohorts.
+
+The [timing distributions](timings/summary.json) come from [clean source b2d7227](https://github.com/AbdelStark/tiny-jepa-pusht/tree/b2d7227ef0ed42b2e7e0622c9fa3a22142dc0ec9)
+and runtime [8531f6e](https://github.com/AbdelStark/tiny-jepa-pusht/tree/8531f6e6c3f2eaa7c7871fb2e1079e72bc2bde03).
+Each row includes 20 plans after three warmups. The [review](timing-review.json)
+covers a 16-core M4 Max, 48 GiB on AC power, Darwin 25.6.0, Python 3.12.16
+and Node 22.24.0. The browser module ran in a local script engine.
+These measurements exclude UI rendering, downloads and simulation.
+
+| Workload | Median ms | p95 ms | Plans/s | Peak bytes | Scope |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Control native](timings/1/control-native.json) | 133.73 | 137.10 | 7.46 | 42,319,872 | Process RSS |
+| [Control module](timings/1/control-wasm.json) | 397.11 | 404.41 | 2.52 | 2,359,296 | Linear memory |
+| [Motion native](timings/1/model-native.json) | 132.56 | 136.97 | 7.53 | 43,401,216 | Process RSS |
+| [Motion module](timings/1/model-wasm.json) | 406.09 | 414.62 | 2.47 | 2,359,296 | Linear memory |
+
+For black and white frames and seed 0, the motion graph gave action digest
+`c0a6efff02d92c5b464095000442e148c57d87238252d1963d3e1f664ccfa14e`
+on both hosts. Check the [model digest](../models/z96_motion.json) and
+the host-specific runtime hashes before comparing new measurements.
+
 ## Installation and packaging
 
 `make package` stages local verification archives under `build/package/`.

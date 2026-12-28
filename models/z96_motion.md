@@ -78,6 +78,14 @@ Count weights and biases actually stored after folding normalization. The encode
 
 [LatentTinker’s source](https://github.com/kashyin0810/latenttinker/blob/23b33d1a2964ab9649edbe8f9d3dca83f03bd1c6/src/core.js#L434-L477) gives 13,066 parameters including the readout for a toy robot. [ORBIT’s export](https://github.com/ArtAndrew/tiny-jepa-lab/blob/26a85a0f5bfeaf7afd5aef42c54a08e2bcf5c6a0/artifacts/action_jepa/manifest.json) gives 105,824 in its encoder and predictor for a ball simulator. These smaller counts rule out an unrestricted parameter record. File sizes also depend on encoding. We have no matched survey establishing a Push-T byte record.
 
+## Rebuild and timing
+
+An [independent rebuild](../docs/REPRODUCE.md#motion-release-verification)
+from the 36 verified label shards reproduced the graph and calibration.
+On the reference host the native p95 was 137 ms and the browser module
+p95 was 415 ms per plan. Each distribution contains 20 timed calls with
+fixed inputs after three warmups. Those times exclude simulation.
+
 ## Limitations and reproduction
 
 - The 950 episodes are disjoint from earlier evaluation episodes. We screened exact image and visible-pose matches. Similar states and shared demonstration histories remain. Teacher exposure is unknown. A claim about new demonstrations requires independent sources.

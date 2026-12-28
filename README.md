@@ -19,7 +19,9 @@ a straight-line controller beat both models. [See the comparison](#measurements)
 press **Run**. Compare the dashed prediction with the observed distance
 to the goal. Drag the goal or use the arrow keys to try a different push.
 All planning runs locally. The browser module adds 115,716 bytes to the
-graph, before application code and task data.
+graph, before application code and task data. On the [reference host](docs/REPRODUCE.md#motion-release-verification),
+median planning time was 133 ms native and 406 ms in the browser module.
+Actual page latency depends on the device and browser.
 
 [Compare the two releases side by side](https://abdelstark.github.io/tiny-jepa-pusht/evidence.html).
 The browser simulator uses different physics and rendering from the
