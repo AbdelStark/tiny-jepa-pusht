@@ -50,27 +50,29 @@ impl Layer {
             let t = c
                 .tensors
                 .get(&key)
-                .ok_or_else(|| format!("missing tensor {key}"))?;
+                .ok_or_else(|| format!("E_FORMAT missing tensor {key}"))?;
             if t.data.len() != len {
                 return Err(format!(
-                    "{key}: expected {len} values, found {}",
+                    "E_FORMAT {key}: expected {len} values, found {}",
                     t.data.len()
                 ));
             }
             Ok(&t.data)
         };
         if fan_in > MAX_FAN_IN {
-            return Err(format!("{name}: fan-in {fan_in} is too large"));
+            return Err(format!("E_FORMAT {name}: fan-in {fan_in} is too large"));
         }
         let weight = get("w", outputs * fan_in)?;
-        if weight.iter().any(|w| w.abs() > 127) {
-            return Err(format!("{name}: weight outside [-127, 127]"));
+        if weight.iter().any(|w| !(-127..=127).contains(w)) {
+            return Err(format!("E_FORMAT {name}: weight outside [-127, 127]"));
         }
         let mult = get("mult", outputs)?;
         let shift = get("shift", 1)?[0];
-        if mult.iter().any(|m| *m < 0 || *m >= 1 << MULT_BITS) || !(0..=MAX_SHIFT).contains(&shift)
+        if mult.iter().any(|m| *m <= 0 || *m >= 1 << MULT_BITS) || !(0..=MAX_SHIFT).contains(&shift)
         {
-            return Err(format!("{name}: requantization parameters out of range"));
+            return Err(format!(
+                "E_FORMAT {name}: requantization parameters out of range"
+            ));
         }
         Ok(Self {
             outputs,
@@ -130,7 +132,7 @@ impl Layer {
 }
 
 pub struct Model {
-    pub header: Header,
+    pub(crate) header: Header,
     pub file_bytes: usize,
     convs: Vec<Layer>,
     fc: Layer,
@@ -141,7 +143,7 @@ pub struct Model {
 }
 
 /// Reusable buffers for predictor rollouts.
-pub struct Scratch {
+pub(crate) struct Scratch {
     input: Vec<i16>,
     h0: Vec<i16>,
     h1: Vec<i16>,
@@ -149,6 +151,9 @@ pub struct Scratch {
 }
 
 impl Model {
+    pub fn header(&self) -> &Header {
+        &self.header
+    }
     pub fn from_bytes(raw: &[u8]) -> Result<Self, String> {
         let c = parse(raw)?;
         let h = c.header.clone();
@@ -157,7 +162,7 @@ impl Model {
             c.tensors
                 .get(&format!("{name}.w"))
                 .map(|t| t.shape[0])
-                .ok_or_else(|| format!("missing tensor {name}.w"))
+                .ok_or_else(|| format!("E_FORMAT missing tensor {name}.w"))
         };
         let mut convs = Vec::new();
         let (mut channels, mut size) = (3, h.img_size);
@@ -188,7 +193,7 @@ impl Model {
                 .get(name)
                 .and_then(|t| t.data.first().copied())
                 .filter(|v| (0..=max).contains(v))
-                .ok_or_else(|| format!("missing or invalid {name}"))
+                .ok_or_else(|| format!("E_FORMAT missing or invalid {name}"))
         };
         Ok(Self {
             action_mult: scalar("pred.act.mult", (1 << MULT_BITS) - 1)?,
@@ -207,7 +212,7 @@ impl Model {
         let size = self.header.img_size;
         if image.len() != size * size * 3 {
             return Err(format!(
-                "expected {} RGB bytes, got {}",
+                "E_INPUT expected {} RGB bytes, got {}",
                 size * size * 3,
                 image.len()
             ));
@@ -228,7 +233,7 @@ impl Model {
         Ok(z)
     }
 
-    pub fn scratch(&self) -> Scratch {
+    pub(crate) fn scratch(&self) -> Scratch {
         Scratch {
             input: vec![0; self.pred[0].fan_in],
             h0: vec![0; self.pred[0].outputs],
@@ -239,7 +244,7 @@ impl Model {
 
     /// z <- sat(z + f(z, action block))
     #[inline]
-    pub fn step(&self, z: &mut [i16], block: &[i16], s: &mut Scratch) {
+    pub(crate) fn step(&self, z: &mut [i16], block: &[i16], s: &mut Scratch) {
         let d = z.len();
         s.input[..d].copy_from_slice(z);
         for (x, a) in s.input[d..].iter_mut().zip(block) {
@@ -254,7 +259,7 @@ impl Model {
     }
 
     /// Latents after 0..=horizon action blocks, concatenated.
-    pub fn rollout(&self, start: &[i16], plan: &[i16]) -> Vec<i16> {
+    pub(crate) fn rollout(&self, start: &[i16], plan: &[i16]) -> Vec<i16> {
         let (mut z, mut s) = (start.to_vec(), self.scratch());
         let mut out = z.clone();
         for block in plan.chunks_exact(self.header.action_span()) {
@@ -264,7 +269,7 @@ impl Model {
         out
     }
 
-    pub fn propose(&self, z: &[i16], goal: &[i16]) -> Option<Vec<i16>> {
+    pub(crate) fn propose(&self, z: &[i16], goal: &[i16]) -> Option<Vec<i16>> {
         let [fc0, fc1] = self.prop.as_ref()?;
         let mut hidden = vec![0i16; fc0.outputs];
         fc0.forward(&[z, goal].concat(), &mut hidden, true);
@@ -275,7 +280,7 @@ impl Model {
     }
 }
 
-pub fn cost(z: &[i16], goal: &[i16]) -> i64 {
+pub(crate) fn cost(z: &[i16], goal: &[i16]) -> i64 {
     z.iter()
         .zip(goal)
         .map(|(a, b)| {

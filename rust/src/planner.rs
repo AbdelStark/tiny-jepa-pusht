@@ -26,6 +26,9 @@ pub fn plan(
     cem: CemConfig,
 ) -> Result<Plan, String> {
     cem.validate()?;
+    if cem.min_std != model.header.cem.min_std {
+        return Err("E_INPUT minimum deviation".into());
+    }
     let start = model.encode(observation)?;
     let goal = model.encode(goal)?;
     let dim = model.header.plan_len();
@@ -82,7 +85,7 @@ pub fn plan(
 }
 
 /// Environment action in Q16 for one normalized coordinate.
-pub fn env_action_q16(model: &Model, axis: usize, q: i16) -> i32 {
+pub(crate) fn env_action_q16(model: &Model, axis: usize, q: i16) -> i32 {
     let scaled = i64::from(q) * i64::from(model.header.action_std_q16[axis]);
-    model.header.action_mean_q16[axis] + round_div(scaled, 8192) as i32
+    (i64::from(model.header.action_mean_q16[axis]) + round_div(scaled, 8192)) as i32
 }
