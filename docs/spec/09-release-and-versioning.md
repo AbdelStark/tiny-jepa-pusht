@@ -50,7 +50,7 @@ only in a reviewed change with dependency, licence and parity diffs.
 
 | Constraint for v1 | Why |
 | --- | --- |
-| Python `>=3.11,<3.14`, reference `3.12.16`, `uv==0.14.0`, `setuptools>=77` | built-in TOML, tested wheel range, frozen dependency resolution and licence metadata. Verify 3.11 and 3.13 separately before advertising. |
+| Python `>=3.11,<3.14`, reference `3.12.16`, `uv==0.14.0`, `setuptools==84.2.1` | built-in TOML, tested wheel range, frozen dependency resolution and isolated licence metadata generation. Verify 3.11 and 3.13 separately before advertising. |
 | `numpy>=1.26` | PCG64 sampling, numeric arrays, symmetric eigensolver and vector reference. Pin the resolved build for measurement. |
 | `torch>=2.4`, `torchvision>=0.19` | paired CPU builds selected together in the lock for training and teacher imports |
 | `transformers>=4.50,<5` | strict vision transformer state keys at locked 4.57.6 |
