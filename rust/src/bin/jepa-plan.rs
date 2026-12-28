@@ -24,7 +24,7 @@ fn run() -> Result<(), String> {
         None => model.header.cem_seed,
     };
     let started = Instant::now();
-    let p = plan(&model, &obs, &goal, seed, model.header.cem)?;
+    let p = plan(&model, &obs, &goal, seed, model.header.cem, &[])?;
     let ms = started.elapsed().as_secs_f64() * 1e3;
     if let Some(path) = get("--out") {
         let bytes: Vec<u8> = p.actions.iter().flat_map(|a| a.to_le_bytes()).collect();

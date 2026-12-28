@@ -13,27 +13,38 @@ pub struct Plan {
     pub actions: Vec<i16>,
     pub cost: i64,
     pub hash: String,
-    /// Latents after 0..=horizon blocks under `actions`.
+    /// Latents after 0..=blocks action blocks under `actions`.
     pub imagined: Vec<i16>,
     pub goal: Vec<i16>,
 }
 
+/// `warm` is the initial mean, and its length sets the horizon: passing the unexecuted tail of
+/// the previous plan replans towards the same arrival time. An empty `warm` plans the full
+/// horizon from the proposal network, or from zero without one.
 pub fn plan(
     model: &Model,
     observation: &[u8],
     goal: &[u8],
     seed: u64,
     cem: CemConfig,
+    warm: &[i16],
 ) -> Result<Plan, String> {
     cem.validate()?;
+    let span = model.header.action_span();
+    if warm.len() % span != 0 || warm.len() > model.header.plan_len() {
+        return Err("the warm start must be 0..=horizon whole action blocks".into());
+    }
     let start = model.encode(observation)?;
     let goal = model.encode(goal)?;
-    let dim = model.header.plan_len();
-    let span = model.header.action_span();
     let mut rng = XorShift64Star::new(seed);
-    let mut mean = model
-        .propose(&start, &goal)
-        .unwrap_or_else(|| vec![0i16; dim]);
+    let mut mean = if warm.is_empty() {
+        model
+            .propose(&start, &goal)
+            .unwrap_or_else(|| vec![0i16; model.header.plan_len()])
+    } else {
+        warm.iter().map(|a| sat_action(i64::from(*a))).collect()
+    };
+    let dim = mean.len();
     let mut std = vec![i64::from(cem.init_std); dim];
 
     let mut candidates = vec![0i16; cem.samples * dim];

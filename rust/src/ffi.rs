@@ -143,10 +143,11 @@ pub unsafe extern "C" fn jepa_rollout(
     from_raw_parts_mut(out, states.len()).copy_from_slice(&states);
 }
 
-/// Plans from `obs` to `goal`. Outputs: `actions` (horizon * span i16, normalized),
+/// Plans from `obs` to `goal`. `warm` holds `warm_len` i16 (see `planner::plan`); with
+/// `warm_len == 0` the full horizon is planned. Outputs: `actions` (horizon * span i16, normalized),
 /// `env_q16` (same length, i32), `imagined` ((horizon + 1) * latent i16), `goal_z`
 /// (latent i16), `hash` (64 hex bytes), `cost` (one i64). `samples == 0` uses the
-/// budget stored in the file.
+/// budget stored in the file. A shorter horizon fills only the start of each output.
 ///
 /// # Safety
 /// All pointers must be valid for the documented sizes.
@@ -160,6 +161,8 @@ pub unsafe extern "C" fn jepa_plan(
     elites: u32,
     iters: u32,
     init_std: u32,
+    warm: *const i16,
+    warm_len: usize,
     actions: *mut i16,
     env_q16: *mut i32,
     imagined: *mut i16,
@@ -179,13 +182,13 @@ pub unsafe extern "C" fn jepa_plan(
         };
     }
     let bytes = m.header.img_size.pow(2) * 3;
-    match plan(
-        m,
-        from_raw_parts(obs, bytes),
-        from_raw_parts(goal, bytes),
-        seed,
-        cem,
-    ) {
+    let warm = if warm_len == 0 {
+        &[]
+    } else {
+        from_raw_parts(warm, warm_len)
+    };
+    let (obs, goal) = (from_raw_parts(obs, bytes), from_raw_parts(goal, bytes));
+    match plan(m, obs, goal, seed, cem, warm) {
         Ok(p) => {
             from_raw_parts_mut(actions, p.actions.len()).copy_from_slice(&p.actions);
             for (i, a) in p.actions.iter().enumerate() {

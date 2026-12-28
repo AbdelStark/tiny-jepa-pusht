@@ -1,7 +1,7 @@
 // Runs the simulator and planner off the main thread.
 import { Runtime, latentDistance, planSeed, runTask } from "./runtime.js";
 
-let rt, live, scratch;
+let rt, live, scratch, warm;
 
 const handlers = {
   async load() {
@@ -18,6 +18,7 @@ const handlers = {
 
   reset({ start }) {
     live.set(start);
+    warm = undefined;
     return { state: live.get() };
   },
 
@@ -26,12 +27,13 @@ const handlers = {
     const obs = rt.render(from);
     const target = rt.render(goal);
     const started = performance.now();
-    const plan = rt.plan(obs, target, planSeed(task, replan));
+    const plan = rt.plan(obs, target, planSeed(task, replan), warm);
     const ms = performance.now() - started;
+    warm = plan.actions.slice(rt.info.span);
     // Simulator preview of the plan, for drawing only. The planner never sees it.
     scratch.set(live.get());
     const path = plan.env.map((a) => (scratch.step(a), scratch.get()));
-    const blocks = rt.info.horizon + 1;
+    const blocks = plan.imagined.length / rt.info.latent;
     const imagined = Array.from({ length: blocks }, (_, k) =>
       latentDistance(plan.imagined, plan.goalZ, k * rt.info.latent));
     return { env: plan.env, hash: plan.hash, ms, obs, target, path, imagined };

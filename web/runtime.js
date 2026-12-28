@@ -23,7 +23,7 @@ export class Runtime {
     this.buffers = {};
     for (const [name, length] of Object.entries({
       obs: image, goal: image, actions: steps * 2, env: steps * 4, imagined: (horizon + 1) * latent * 2,
-      goalZ: latent * 2, z: latent * 2, hash: 64, cost: 8, state: 56, target: 56,
+      warm: steps * 2, goalZ: latent * 2, z: latent * 2, hash: 64, cost: 8, state: 56, target: 56,
     })) {
       this.buffers[name] = api.jepa_alloc(length);
     }
@@ -46,22 +46,27 @@ export class Runtime {
     new values.constructor(this.api.memory.buffer, this.buffers[name], values.length).set(values);
   }
 
-  /** Plans between two size x size RGB images. `cem` is [samples, elites, iters, initStd]. */
-  plan(obs, goal, seed, cem = [0, 0, 0, 0]) {
+  /**
+   * Plans between two size x size RGB images. `warm` is the unexecuted rest of the previous
+   * plan's `actions`, if any; the new plan then keeps the same arrival time.
+   */
+  plan(obs, goal, seed, warm = new Int16Array()) {
     const { latent, span, horizon } = this.info;
+    const steps = warm.length || span * horizon;
     const b = this.buffers;
     this.write("obs", obs);
     this.write("goal", goal);
+    this.write("warm", warm);
     const status = this.api.jepa_plan(
-      this.model, b.obs, b.goal, BigInt.asUintN(64, BigInt(seed)), ...cem,
+      this.model, b.obs, b.goal, BigInt.asUintN(64, BigInt(seed)), 0, 0, 0, 0, b.warm, warm.length,
       b.actions, b.env, b.imagined, b.goalZ, b.hash, b.cost,
     );
     if (status !== 0) throw new Error(this.lastError());
-    const env = Array.from(this.read(Int32Array, "env", span * horizon), (q) => q / 65536);
+    const env = Array.from(this.read(Int32Array, "env", steps), (q) => q / 65536);
     return {
-      actions: this.read(Int16Array, "actions", span * horizon),
+      actions: this.read(Int16Array, "actions", steps),
       env: Array.from({ length: env.length / 2 }, (_, i) => [env[2 * i], env[2 * i + 1]]),
-      imagined: this.read(Int16Array, "imagined", (horizon + 1) * latent),
+      imagined: this.read(Int16Array, "imagined", (steps / span + 1) * latent),
       goalZ: this.read(Int16Array, "goalZ", latent),
       hash: new TextDecoder().decode(this.read(Uint8Array, "hash", 64)),
       cost: Number(this.read(BigInt64Array, "cost", 1)[0]),
@@ -112,17 +117,19 @@ export const latentDistance = (a, b, at = 0) => {
   return Math.sqrt(total);
 };
 
-/** Official protocol: 50 steps, replanning every 25. Returns whether the goal was reached. */
+/** Runs one task, replanning after every action block. Returns whether the goal was reached. */
 export function runTask(rt, sim, task, budget = 50) {
   sim.set(task.start);
   const goal = rt.render(task.goal);
   // The first observation is the recorded start frame, before the settling physics step.
   let frame = rt.render(task.start);
   const hashes = [];
+  let warm;
   for (let step = 0, replan = 0; step < budget; replan += 1) {
-    const plan = rt.plan(frame, goal, planSeed(task.id, replan));
+    const plan = rt.plan(frame, goal, planSeed(task.id, replan), warm);
     hashes.push(plan.hash);
-    for (const action of plan.env) {
+    warm = plan.actions.slice(rt.info.span);
+    for (const action of plan.env.slice(0, rt.info.span / 2)) {
       sim.step(action);
       step += 1;
       if (rt.reached(sim.get(), task.goal)) return { success: true, steps: step, hashes };

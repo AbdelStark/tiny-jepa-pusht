@@ -35,7 +35,8 @@ def _load() -> ct.CDLL:
     lib.jepa_last_error.argtypes, lib.jepa_last_error.restype = [ptr, ct.c_size_t], ct.c_size_t
     lib.jepa_encode.argtypes, lib.jepa_encode.restype = [ptr] * 3, ct.c_int32
     lib.jepa_rollout.argtypes, lib.jepa_rollout.restype = [ptr, ptr, ptr, ct.c_size_t, ptr], None
-    lib.jepa_plan.argtypes = [ptr] * 3 + [ct.c_uint64] + [ct.c_uint32] * 4 + [ptr] * 6
+    lib.jepa_plan.argtypes = [ptr] * 3 + [ct.c_uint64] + [ct.c_uint32] * 4
+    lib.jepa_plan.argtypes += [ptr, ct.c_size_t] + [ptr] * 6
     lib.jepa_plan.restype = ct.c_int32
     return lib
 
@@ -84,21 +85,28 @@ class NativeModel:
         return out
 
     def plan(
-        self, observation: np.ndarray, goal: np.ndarray, seed: int, cem: CemConfig | None = None
+        self,
+        observation: np.ndarray,
+        goal: np.ndarray,
+        seed: int,
+        cem: CemConfig | None = None,
+        warm: np.ndarray | None = None,
     ) -> tuple[Plan, np.ndarray]:
         """Returns the plan and its environment actions, shape (steps, 2)."""
         h = self.header
         cem = cem or h.cem
         observation, goal = self._image(observation), self._image(goal)
-        actions = np.zeros(h.plan_len, np.int16)
-        env_q16 = np.zeros(h.plan_len, np.int32)
-        imagined = np.zeros((h.horizon + 1, h.latent_dim), np.int16)
+        warm = np.ascontiguousarray([] if warm is None else warm, dtype=np.int16)
+        size = len(warm) or h.plan_len
+        actions = np.zeros(size, np.int16)
+        env_q16 = np.zeros(size, np.int32)
+        imagined = np.zeros((size // h.action_span + 1, h.latent_dim), np.int16)
         goal_z = np.zeros(h.latent_dim, np.int16)
         digest = np.zeros(64, np.uint8)
         cost = np.zeros(1, np.int64)
         status = self._lib.jepa_plan(
             self._handle, observation.ctypes.data, goal.ctypes.data, seed,
-            cem.samples, cem.elites, cem.iters, cem.init_std,
+            cem.samples, cem.elites, cem.iters, cem.init_std, warm.ctypes.data, len(warm),
             actions.ctypes.data, env_q16.ctypes.data, imagined.ctypes.data,
             goal_z.ctypes.data, digest.ctypes.data, cost.ctypes.data,
         )  # fmt: skip

@@ -1,0 +1,11 @@
+# Main model: a wider encoder and predictor, trained longer.
+name = "base_int8"
+bits = 8
+steps = 20000
+qat_steps = 1500
+
+[student]
+latent_dim = 96
+channels = [32, 48, 64, 48]
+pred_hidden = 256
+prop_hidden = 64

@@ -26,6 +26,12 @@ def test_plans_are_bit_identical(bits, prop_hidden, seed):
         np.testing.assert_array_equal(a.imagined, b.imagined)
         np.testing.assert_array_equal(a.goal, b.goal)
         np.testing.assert_array_equal(reference.to_env_action(a.actions), env)
+        # Replan the last three blocks from the tail of the previous plan.
+        tail = a.actions[2 * file.header.action_span :]
+        a = reference.plan(goal, obs, seed, cem, tail)
+        b, _ = native.plan(goal, obs, seed, cem, tail)
+        assert (a.hash, a.cost, len(b.actions)) == (b.hash, b.cost, len(tail))
+        np.testing.assert_array_equal(a.imagined, b.imagined)
 
 
 def test_corrupt_files_are_rejected_not_crashed_on():
@@ -70,3 +76,11 @@ def test_renderer_matches_pygame(simulated_data):
     for state in simulated_data.state[::97].astype(np.float64):
         expected = to_student(render_state(env, state)).astype(int)
         assert np.abs(expected - sim.render(state, 64)).mean() < 0.4
+
+
+def test_a_partial_block_warm_start_is_rejected():
+    _, file = export_random()
+    obs, goal = random_images(2, 0)
+    for length in (3, file.header.plan_len + file.header.action_span):
+        with pytest.raises(RuntimeError, match="whole action blocks"):
+            NativeModel(file).plan(obs, goal, 0, warm=np.zeros(length, np.int16))

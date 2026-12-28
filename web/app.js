@@ -172,12 +172,12 @@ async function runEpisode() {
     $("ms").textContent = `${plan.ms.toFixed(0)} ms`;
     $("hash").textContent = plan.hash;
     if (!actual.length) actual.push([0, plan.imagined[0]]);
-    imagined.push(plan.imagined.map((d, k) => [steps + k * BLOCK, d]));
+    imagined = [plan.imagined.map((d, k) => [steps + k * BLOCK, d])]; // the current forecast only
     draw();
     drawChart();
-    say("Executing the plan.");
-    await pause(400);
-    for (const action of plan.env) {
+    say("Executing the first five steps, then replanning.");
+    await pause(150);
+    for (const action of plan.env.slice(0, BLOCK)) {
       const measure = (steps + 1) % BLOCK === 0;
       const out = await call("step", { action, goal, measure });
       if (mine !== token) return;

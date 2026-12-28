@@ -1,9 +1,8 @@
-# Ablation: recorded trajectories only, no symmetry augmentation.
-name = "z96_int8_expert_only"
+# Small model. The ablations below change one thing about it.
+name = "small_int8"
 bits = 8
 steps = 16000
 qat_steps = 1500
-augmented_shards = 0
 
 [student]
 latent_dim = 96

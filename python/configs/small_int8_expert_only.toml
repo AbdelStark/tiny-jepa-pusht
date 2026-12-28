@@ -1,8 +1,9 @@
-# Main model: 96-D latent, int8 weights, trained proposal network.
-name = "z96_int8"
+# Ablation: recorded trajectories only, no symmetry augmentation.
+name = "small_int8_expert_only"
 bits = 8
 steps = 16000
 qat_steps = 1500
+augmented_shards = 0
 
 [student]
 latent_dim = 96

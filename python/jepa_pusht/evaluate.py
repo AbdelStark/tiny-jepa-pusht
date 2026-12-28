@@ -25,6 +25,7 @@ from jepa_pusht.metrics import summarize
 from jepa_pusht.render import make_env, render_state, to_student
 from jepa_pusht.spec import (
     ACTION_BLOCK,
+    ACTION_DIM,
     CEM_ELITES,
     CEM_ITERS,
     CEM_SAMPLES,
@@ -67,7 +68,12 @@ class RenderedDataset:
 
 
 class StudentPolicy:
-    """Runs the deployed Rust planner; replans every ``execute_blocks`` action blocks."""
+    """Runs the deployed Rust planner; replans every ``execute_blocks`` action blocks.
+
+    A replan refines the unexecuted rest of the previous plan, so the horizon shrinks towards
+    a fixed arrival time. When nothing is left, a new full-horizon plan starts.
+    ``execute_blocks == HORIZON`` is LeWM's open-loop schedule.
+    """
 
     def __init__(
         self,
@@ -75,7 +81,7 @@ class StudentPolicy:
         episodes: Episodes,
         *,
         cem: CemConfig | None = None,
-        execute_blocks: int = HORIZON,
+        execute_blocks: int = 1,
         seed: int = CEM_SEED,
         workers: int = 4,
     ) -> None:
@@ -90,14 +96,18 @@ class StudentPolicy:
     def set_env(self, env) -> None:
         self.env = env
         self.queue: list[list[np.ndarray]] = [[] for _ in range(env.num_envs)]
+        self.rest: list[np.ndarray | None] = [None] * env.num_envs
         self.replans = 0
 
     def get_action(self, info: dict, **_) -> np.ndarray:
         dead = np.asarray(info.get("terminated", np.zeros(len(self.queue), bool)), bool).reshape(-1)
         todo = [i for i, q in enumerate(self.queue) if not q and not dead[i]]
         if todo:
-            for i, (actions, ms) in zip(todo, self.pool.map(lambda i: self._plan(info, i), todo)):
+            plans = self.pool.map(lambda i: self._plan(info, i), todo)
+            for i, (normalized, actions, ms) in zip(todo, plans):
                 self.queue[i] = list(actions[: self.keep])
+                rest = normalized[self.keep * ACTION_DIM :]
+                self.rest[i] = rest if len(rest) else None
                 self.plan_ms.append(ms)
             self.replans += 1
         out = np.full((len(self.queue), 2), np.nan, np.float32)
@@ -106,15 +116,15 @@ class StudentPolicy:
                 out[i] = q.pop(0)
         return out
 
-    def _plan(self, info: dict, i: int) -> tuple[np.ndarray, float]:
+    def _plan(self, info: dict, i: int) -> tuple[np.ndarray, np.ndarray, float]:
         obs = to_student(np.asarray(info["pixels"][i][-1]))
         goal = to_student(np.asarray(info["goal"][i][-1]))
         # Seeds depend on the task, not on batch position, so subsets reproduce exactly.
         task = int(self.episodes.episode[i]) * 1000 + int(self.episodes.start[i])
         seed = (self.base_seed << 40) ^ (task << 8) ^ self.replans
         started = time.perf_counter()
-        _, actions = self.model.plan(obs, goal, seed, self.cem)
-        return actions, (time.perf_counter() - started) * 1e3
+        plan, actions = self.model.plan(obs, goal, seed, self.cem, self.rest[i])
+        return plan.actions, actions, (time.perf_counter() - started) * 1e3
 
 
 class ConstantPolicy:

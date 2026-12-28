@@ -1,5 +1,5 @@
 # Ablation: no teacher. The same network trained as a JEPA from scratch, with SIGReg.
-name = "z96_int8_no_teacher"
+name = "small_int8_no_teacher"
 bits = 8
 steps = 16000
 qat_steps = 1500

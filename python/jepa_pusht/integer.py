@@ -83,15 +83,21 @@ class IntegerModel:
         return sat_action(self._affine("prop.fc1", h)[0])
 
     def plan(
-        self, observation: np.ndarray, goal: np.ndarray, seed: int, cem: CemConfig | None = None
+        self,
+        observation: np.ndarray,
+        goal: np.ndarray,
+        seed: int,
+        cem: CemConfig | None = None,
+        warm: np.ndarray | None = None,
     ) -> Plan:
+        """``warm`` is an initial mean whose length sets the horizon; see `planner.rs`."""
         cem = cem or self.header.cem
         start, target = self.encode(observation), self.encode(goal)
-        dim = self.header.plan_len
         rng = XorShift64Star(seed)
-        mean = self.propose(start, target)
+        mean = self.propose(start, target) if warm is None else sat_action(np.int64(warm))
         if mean is None:
-            mean = np.zeros(dim, dtype=np.int64)
+            mean = np.zeros(self.header.plan_len, dtype=np.int64)
+        dim = len(mean)
         std = np.full(dim, cem.init_std, dtype=np.int64)
         for _ in range(cem.iters):
             noise = rng.gaussian(np.tile(std, cem.samples - 1)).reshape(-1, dim)

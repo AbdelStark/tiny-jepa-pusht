@@ -251,7 +251,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--tasks", choices=TASKS, default="official")
     p.add_argument("--n", type=int)
     p.add_argument("--cem", type=int, nargs="+", help="samples elites iters [init_std]")
-    p.add_argument("--execute-blocks", type=int, default=5)
+    p.add_argument("--execute-blocks", type=int, default=1)
     p.add_argument("--no-proposal", action="store_true", help="start CEM from a zero mean")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--workers", type=int, default=4)
