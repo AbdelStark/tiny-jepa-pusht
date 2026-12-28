@@ -19,8 +19,8 @@ or in a browser tab.
 <!-- BEGIN results -->
 | System | Size | Official, 50 tasks | Held-out demos | Median plan |
 | --- | ---: | ---: | ---: | ---: |
-| **Student, base int8** | 287 kB | 84.0% (42/50) [71, 92] | 80.8% (404/500) [77, 84] | 8 ms |
-| Student, base int4 | 149 kB | 78.0% (39/50) [65, 87] | 73.8% (369/500) [70, 77] | 10 ms |
+| **Student, base int8** | 287 kB | 84.0% (42/50) [71, 92] | 80.8% (404/500) [77, 84] | 10 ms |
+| Student, base int4 | 149 kB | 78.0% (39/50) [65, 87] | 73.8% (369/500) [70, 77] | 8 ms |
 | Student, small int8 | 182 kB | 82.0% (41/50) [69, 90] | 69.8% (349/500) [66, 74] | 7 ms |
 | Student, base int8, LeWM schedule | 287 kB | 84.0% (42/50) [71, 92] | 61.8% (309/500) [57, 66] | 13 ms |
 | Do nothing | – | 0.0% (0/50) [0, 7] | 0.2% (1/500) [0, 1] | – |

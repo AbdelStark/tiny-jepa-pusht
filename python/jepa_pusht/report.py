@@ -94,7 +94,7 @@ def results_block() -> str:
         if official or test:
             rows.append(
                 [label, size(model_bytes(name)), success(official), success(test),
-                 latency(official or test)]
+                 latency(test or official)]
             )  # fmt: skip
     return table(["System", "Size", "Official, 50 tasks", "Held-out demos", "Median plan"], rows)
 

@@ -31,7 +31,7 @@ pub fn plan(
 ) -> Result<Plan, String> {
     cem.validate()?;
     let span = model.header.action_span();
-    if warm.len() % span != 0 || warm.len() > model.header.plan_len() {
+    if !warm.len().is_multiple_of(span) || warm.len() > model.header.plan_len() {
         return Err("the warm start must be 0..=horizon whole action blocks".into());
     }
     let start = model.encode(observation)?;
