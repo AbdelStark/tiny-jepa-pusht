@@ -352,7 +352,7 @@ mod tests {
 
     #[test]
     fn budget_defaults_and_no_output_on_failure() {
-        let raw = include_bytes!("../../fixtures/random.jepa");
+        let raw = include_bytes!("../tests/random.jepa");
         let obs = [0u8; 12288];
         let goal = [255u8; 12288];
         // SAFETY: the fixture has 32 latent coordinates. All outputs have independent storage.

@@ -326,7 +326,7 @@ pub(crate) fn parse(raw: &[u8]) -> Result<Container, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const RAW: &[u8] = include_bytes!("../../fixtures/random.jepa");
+    const RAW: &[u8] = include_bytes!("../tests/random.jepa");
 
     fn resign(bytes: &mut [u8]) {
         let hash = sha256_parts(&[&bytes[..16], &bytes[48..]]);
