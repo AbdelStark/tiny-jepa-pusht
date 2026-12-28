@@ -108,6 +108,18 @@ async function download(name, max, expected) {
   return raw;
 }
 
+export async function evidence() {
+  const [stats, traces] = await Promise.all([
+    download("comparison.json", 29545, {size:29545, sha256:"da710ea4f85aabc73e232ceae98c80be5d3091d849dce6dfe5d2f64ae66046a3"}),
+    download("replays.json", 203493, {size:203493, sha256:"91f5563778567c1c521e548958d6f27ee306418e834b64754d6bda5ad94f5669"})
+  ]);
+  const db = decode(stats);
+  const replays = decode(traces);
+  record(db, "motion_comparison", "v1 primary reserve stress forecasts");
+  record(replays, "demo_replays", "rows");
+  return { ...db, traces: replays.rows };
+}
+
 export async function assets(full) {
   const meta = validateBundle(decode(await download("bundle.json", MAX_JSON)));
   const get = k => download(FILES[k][0], FILES[k][1], meta[k]);

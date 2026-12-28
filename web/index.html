@@ -5,15 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <title>Push-T planner · Tiny JEPA</title>
-    <meta name="description" content="Compare a Push-T controller’s predicted trajectory with a local simulation." />
+    <meta name="description" content="Plan a push with a 182,384-byte distilled JEPA-style world model. Compare predicted and observed motion, then explore the paired evaluation." />
     <link rel="stylesheet" href="style.css" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   </head>
   <body>
+    <nav class="site-nav" aria-label="Main">
+      <a class="brand" href="./"><img src="favicon.svg" alt="" width="28" height="28">Tiny JEPA</a>
+      <a href="./" aria-current="page">Planner</a>
+      <a href="evidence.html">Results</a>
+      <a href="https://github.com/AbdelStark/tiny-jepa-pusht">Source</a>
+    </nav>
     <header>
       <div>
         <h1>Push-T planner</h1>
-        <p>Can a model steer a T into place from two 64 × 64 images? Run a task to compare its predictions with the simulator.</p>
+        <p>The model sees two 64 × 64 images. Run a push to compare the predicted and observed distance to the goal.</p>
       </div>
       <div class="identity"><strong id="bytes">Checking model</strong><span id="model-status">Local simulation</span></div>
     </header>
@@ -75,7 +81,10 @@
     </main>
 
     <footer>
-      <p>The controller gets 50 steps to match the goal. It replans after 25 steps. Benchmark uses the original tasks, excluding your edits. These local runs illustrate behavior and do not enter research scores.</p>
+      <h2>How to read the benchmark</h2>
+      <p>The controller has 50 steps and can replan after 25. Benchmark runs the 50 original tasks without your edits. In this browser simulator, v1.1 solved 31 and v1.0 solved 19.</p>
+      <p>A separate research simulator measured 68.8% mean success for v1.1 and 42.4% for v1.0 on 950 additional episodes from 19 familiar demonstrations. A straight-line controller did better on a separate set of generated pushes.</p>
+      <p><a href="evidence.html">Compare both models and replay all 50 tasks</a> · <a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/main/models/z96_motion.md">Model card</a></p>
     </footer>
     <script type="module" src="app.js"></script>
   </body>
