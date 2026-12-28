@@ -59,3 +59,22 @@ def test_duplicate_wheel_member(tmp_path):
         archive.writestr("a", b"2")
     with pytest.raises(StageError):
         unpack(path, tmp_path / "dest", {"a": None})
+
+
+def test_compiler_hardlink_is_input_only(tmp_path):
+    from checks.package import planner_bytes
+    from jepa_pusht.provenance import resolve_output
+
+    release = tmp_path / "rust/target/release"
+    src = release / "deps/jepa_plan-1234"
+    src.parent.mkdir(parents=True)
+    src.write_bytes(b"planner")
+    output = release / "jepa-plan"
+    output.hardlink_to(src)
+    assert planner_bytes(tmp_path) == b"planner"
+    with pytest.raises(StageError):
+        resolve_output(tmp_path, "rust/target/release/jepa-plan")
+    output.unlink()
+    output.symlink_to(src)
+    with pytest.raises(StageError):
+        planner_bytes(tmp_path)

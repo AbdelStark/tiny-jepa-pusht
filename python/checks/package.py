@@ -114,6 +114,13 @@ def native_name():
     return f"native-{VERSION}-{target()}.tar.gz"
 
 
+def planner_bytes(root):
+    # The compiler can hard-link this read-only input to the binary under deps/.
+    path = resolve_output(root, "rust/target/release") / "jepa-plan"
+    require(path.is_file() and not path.is_symlink(), "planner")
+    return path.read_bytes()
+
+
 def sources(root):
     def get(name):
         return resolve_output(root, name).read_bytes()
@@ -138,7 +145,7 @@ def sources(root):
     lib = library_path()
     native = {
         lib.name: lib.read_bytes(),
-        "jepa-plan": get("rust/target/release/jepa-plan"),
+        "jepa-plan": planner_bytes(root),
         "jepa_pusht.h": crate["include/jepa_pusht.h"],
         **{n: get(n) for n in SMOKE_FILES},
     }
