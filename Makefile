@@ -7,7 +7,7 @@ MODEL ?= z96_int8
 TASKS ?= official
 WASM := rust/target/wasm32-unknown-unknown/release/jepa_pusht.wasm
 
-.PHONY: help setup native wasm lint test test-python test-rust parity e2e check \
+.PHONY: help setup native wasm lint types abi test test-python test-rust parity e2e check \
         data labels train export eval demo gate report serve
 
 help: ## List targets
@@ -31,13 +31,21 @@ lint: ## Ruff, rustfmt and clippy
 	$(RUN) ruff format --check .
 	cd rust && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
 
+types: ## Strict public signatures and evidence record types
+	$(RUN) mypy --strict jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline}.py checks/public_api.py
+
+abi: native ## Compile, link and execute the public C interface
+	mkdir -p build
+	$(CC) -std=c11 -Wall -Wextra -Werror -I rust/include tests/abi.c -Lrust/target/release -Wl,-rpath,"$(CURDIR)/rust/target/release" -ljepa_pusht -o build/abi
+	./build/abi
+
 test-python: native ## Python tests
 	$(RUN) pytest -q
 
 test-rust: ## Rust tests
 	cd rust && cargo test --release --locked
 
-test: test-python test-rust ## All unit tests
+test: test-python test-rust abi ## Unit tests and C ABI checks
 
 parity: ## WASM reproduces the golden plans of the NumPy reference
 	node tests/parity.mjs
@@ -45,7 +53,7 @@ parity: ## WASM reproduces the golden plans of the NumPy reference
 e2e: ## Drive the real page in Chromium (needs Playwright)
 	node tests/e2e.cjs
 
-check: lint test parity ## Offline development checks (release evidence has a separate gate)
+check: lint types test parity ## Offline development checks (release evidence has a separate gate)
 
 data: ## Download and verify the expert data and teacher (160 MB)
 	$(CLI) data
