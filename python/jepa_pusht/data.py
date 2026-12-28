@@ -1,112 +1,130 @@
+"""Push-T expert data: pinned download, demo-level split, and evaluation episodes.
+
+Only states and actions are downloaded (about 84 MB). Frames are re-rendered by the
+simulator from the stored states, so the student trains on exactly the pixels it will
+see at evaluation time and the 29 GB pixel file is never needed.
+"""
+
 from __future__ import annotations
 
+import hashlib
+import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
-from jepa_pusht.spec import ACTION_BLOCK, IMG_SIZE, TEACHER_IMAGE
+REPO = "JU9999/lewm_pusht_64px"
+REVISION = "038d29b9b493319e094b16a65bda0340f8032201"
+BASE_URL = f"https://huggingface.co/datasets/{REPO}/resolve/{REVISION}/tensordict"
+
+FILES = {
+    "frames/action.memmap": "db62c4b5317b53e1e256140146b512419a79f27f805f411637a18be8bcc18011",
+    "frames/state/observation.memmap": "8a111cc5a53925c99a0b9ca813eb932a47664fa2c0c7309e7b84935afa3f2047",
+    "episodes/ep_len.memmap": "b3ae3f91caaff47ed4066e80738f01ccb849b49855187b253360cd076daa8ef4",
+    "episodes/ep_offset.memmap": "786c0dbea2cd84ad557372d3c7c19d217246c7cee3df25f9a140c803fe9b4ec7",
+    "episodes/source_demo_id.memmap": "a6e81b9e2457f7d887b61fc28bd45e8e06b317b1093ad98cb9c9d3dc9145acfe",
+}
+
+GOAL_OFFSET = 25
+SPLIT_SEED = 20260313
+N_TEST_DEMOS = 19
+N_DEV_DEMOS = 9
 
 
-def resize_hwc_u8(image: np.ndarray, size: int) -> np.ndarray:
-    arr = np.asarray(image)
-    if arr.dtype != np.uint8:
-        if arr.max() <= 1.5:
-            arr = np.clip(arr * 255.0, 0, 255).astype(np.uint8)
-        else:
-            arr = np.clip(arr, 0, 255).astype(np.uint8)
-    src_h, src_w = arr.shape[0], arr.shape[1]
-    ys = np.linspace(0, src_h - 1, size).astype(np.int32)
-    xs = np.linspace(0, src_w - 1, size).astype(np.int32)
-    return arr[ys][:, xs]
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while chunk := handle.read(1 << 22):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
-def student_image_tensor(image: np.ndarray):
-    import torch
-
-    resized = resize_hwc_u8(image, IMG_SIZE)
-    chw = np.transpose(resized.astype(np.float32) / 255.0, (2, 0, 1))
-    return torch.from_numpy(chw)
-
-
-def load_hdf5_windows(
-    path: str | Path,
-    history_skip: int = ACTION_BLOCK,
-    max_windows: int | None = None,
-) -> dict[str, np.ndarray]:
-    try:
-        import h5py
-    except ImportError as exc:
-        raise RuntimeError("h5py is required to read Push-T expert trajectories") from exc
-
-    with h5py.File(path, "r") as handle:
-        pixels = _first_key(handle, ("pixels", "observation", "obs", "rgb"))
-        actions = _first_key(handle, ("action", "actions"))
-        episode = None
-        for key in ("episode_idx", "ep_idx", "episode"):
-            if key in handle:
-                episode = np.asarray(handle[key])
-                break
-        pixels = np.asarray(pixels)
-        actions = np.asarray(actions)
-
-    if pixels.ndim == 4 and pixels.shape[-1] != 3 and pixels.shape[1] == 3:
-        pixels = np.transpose(pixels, (0, 2, 3, 1))
-
-    if episode is None:
-        episode = np.zeros(len(pixels), dtype=np.int32)
-
-    windows = []
-    action_blocks = []
-    next_pixels = []
-    teacher_pixels = []
-    count = 0
-    for index in range(len(pixels) - history_skip):
-        if episode[index] != episode[index + history_skip]:
-            continue
-        block = actions[index : index + history_skip]
-        if block.shape[0] != history_skip:
-            continue
-        windows.append(resize_hwc_u8(pixels[index], IMG_SIZE))
-        next_pixels.append(resize_hwc_u8(pixels[index + history_skip], IMG_SIZE))
-        teacher_pixels.append(_ensure_hwc(pixels[index], TEACHER_IMAGE))
-        action_blocks.append(block.reshape(-1).astype(np.float32))
-        count += 1
-        if max_windows is not None and count >= max_windows:
-            break
-    if not windows:
-        raise RuntimeError(f"no training windows found in {path}")
-    return {
-        "obs": np.stack(windows),
-        "next_obs": np.stack(next_pixels),
-        "teacher_obs": np.stack(teacher_pixels),
-        "action_block": np.stack(action_blocks),
-    }
+def fetch_verified(url: str, dest: Path, sha256: str) -> Path:
+    """Download ``url`` to ``dest`` unless a file with the pinned hash is already there."""
+    if dest.exists() and sha256_file(dest) == sha256:
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    partial = dest.with_suffix(dest.suffix + ".part")
+    urllib.request.urlretrieve(url, partial)
+    actual = sha256_file(partial)
+    if actual != sha256:
+        partial.unlink()
+        raise RuntimeError(f"{url}: sha256 {actual}, expected {sha256}")
+    partial.rename(dest)
+    return dest
 
 
-def _first_key(handle, keys: tuple[str, ...]):
-    for key in keys:
-        if key in handle:
-            return handle[key]
-    raise KeyError(f"none of {keys} found in dataset")
+def download(root: str | Path) -> Path:
+    root = Path(root)
+    for name, digest in FILES.items():
+        fetch_verified(f"{BASE_URL}/{name}", root / name, digest)
+    return root
 
 
-def _ensure_hwc(image: np.ndarray, size: int) -> np.ndarray:
-    arr = np.asarray(image)
-    if arr.ndim == 3 and arr.shape[0] == 3:
-        arr = np.transpose(arr, (1, 2, 0))
-    return resize_hwc_u8(arr, size)
+@dataclass(frozen=True)
+class Episodes:
+    """A set of (episode, start step) evaluation tasks. The goal is GOAL_OFFSET steps later."""
+
+    name: str
+    episode: np.ndarray
+    start: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.episode)
 
 
-def synthetic_windows(n: int = 32, seed: int = 0) -> dict[str, np.ndarray]:
-    rng = np.random.default_rng(seed)
-    obs = rng.integers(0, 256, size=(n, IMG_SIZE, IMG_SIZE, 3), dtype=np.uint8)
-    delta = rng.integers(-8, 9, size=obs.shape, dtype=np.int16)
-    nxt = np.clip(obs.astype(np.int16) + delta, 0, 255).astype(np.uint8)
-    actions = rng.uniform(-1.0, 1.0, size=(n, ACTION_BLOCK * 2)).astype(np.float32)
-    teacher = np.stack([resize_hwc_u8(frame, TEACHER_IMAGE) for frame in obs])
-    return {
-        "obs": obs,
-        "next_obs": nxt,
-        "teacher_obs": teacher,
-        "action_block": actions,
-    }
+class ExpertData:
+    def __init__(self, root: str | Path) -> None:
+        root = Path(root)
+        self.length = np.fromfile(root / "episodes/ep_len.memmap", np.int64)
+        self.offset = np.fromfile(root / "episodes/ep_offset.memmap", np.int64)
+        self.demo = np.fromfile(root / "episodes/source_demo_id.memmap", np.int64)
+        rows = int(self.length.sum())
+        self.state = np.fromfile(
+            root / "frames/state/observation.memmap", np.float32
+        ).reshape(rows, 7)
+        self.action = np.fromfile(root / "frames/action.memmap", np.float32).reshape(rows, 2)
+
+        demos = np.random.default_rng(SPLIT_SEED).permutation(np.unique(self.demo))
+        self.test_demos = np.sort(demos[:N_TEST_DEMOS])
+        self.dev_demos = np.sort(demos[N_TEST_DEMOS : N_TEST_DEMOS + N_DEV_DEMOS])
+        self.train_demos = np.sort(demos[N_TEST_DEMOS + N_DEV_DEMOS :])
+
+    def episodes_in(self, split: str) -> np.ndarray:
+        demos = {
+            "train": self.train_demos,
+            "dev": self.dev_demos,
+            "test": self.test_demos,
+        }[split]
+        return np.flatnonzero(np.isin(self.demo, demos))
+
+    def action_stats(self) -> tuple[np.ndarray, np.ndarray]:
+        """Mean/std over the whole dataset, as LeWM's StandardScaler computes them.
+
+        Last-row actions are excluded: upstream stores NaN there and masks it out.
+        """
+        keep = np.ones(len(self.action), bool)
+        keep[self.offset + self.length - 1] = False
+        values = self.action[keep].astype(np.float64)
+        return values.mean(0), values.std(0)
+
+    def _valid_rows(self) -> tuple[np.ndarray, np.ndarray]:
+        episode = np.repeat(np.arange(len(self.length)), self.length)
+        step = np.arange(len(episode)) - self.offset[episode]
+        valid = step <= self.length[episode] - GOAL_OFFSET - 1
+        return episode[valid], step[valid]
+
+    def official_episodes(self, n: int = 50, seed: int = 42) -> Episodes:
+        """The exact tasks le-wm/eval.py draws: same RNG, same candidate rows, same order."""
+        episode, step = self._valid_rows()
+        picks = np.random.default_rng(seed).choice(len(episode) - 1, size=n, replace=False)
+        picks = np.sort(picks)
+        return Episodes(f"official-seed{seed}", episode[picks], step[picks])
+
+    def split_episodes(self, split: str, n: int, seed: int = 42) -> Episodes:
+        """Same sampling rule, restricted to the demos of one split."""
+        episode, step = self._valid_rows()
+        rows = np.flatnonzero(np.isin(episode, self.episodes_in(split)))
+        picks = np.sort(np.random.default_rng(seed).choice(rows, size=n, replace=False))
+        return Episodes(f"{split}-seed{seed}", episode[picks], step[picks])

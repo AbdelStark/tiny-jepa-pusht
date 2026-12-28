@@ -1,5 +1,9 @@
-const FALLBACK_SEED: u64 = 0x9E3779B97F4A7C15;
-const MUL: u64 = 0x2545F4914F6CDD1D;
+//! xorshift64* and the fixed-point Gaussian approximation used by CEM.
+
+use crate::fixedpoint::round_div;
+
+const FALLBACK_SEED: u64 = 0x9E37_79B9_7F4A_7C15;
+const MUL: u64 = 0x2545_F491_4F6C_DD1D;
 
 pub struct XorShift64Star {
     state: u64,
@@ -7,20 +11,27 @@ pub struct XorShift64Star {
 
 impl XorShift64Star {
     pub fn new(seed: u64) -> Self {
-        let state = if seed == 0 { FALLBACK_SEED } else { seed };
-        Self { state }
+        Self { state: if seed == 0 { FALLBACK_SEED } else { seed } }
     }
 
+    #[inline]
     pub fn next_u64(&mut self) -> u64 {
         let mut x = self.state;
         x ^= x >> 12;
         x ^= x << 25;
         x ^= x >> 27;
         self.state = x;
-        self.state.wrapping_mul(MUL)
+        x.wrapping_mul(MUL)
     }
 
-    pub fn next_u16(&mut self) -> u16 {
-        (self.next_u64() >> 48) as u16
+    /// Irwin-Hall noise: twelve u16 lanes from three u64 draws, centred, scaled by `std`.
+    #[inline]
+    pub fn gaussian(&mut self, std: i64) -> i64 {
+        let mut total = 0i64;
+        for _ in 0..3 {
+            let v = self.next_u64();
+            total += ((v & 0xFFFF) + ((v >> 16) & 0xFFFF) + ((v >> 32) & 0xFFFF) + (v >> 48)) as i64;
+        }
+        round_div(std * (total - 6 * 65535), 65536)
     }
 }

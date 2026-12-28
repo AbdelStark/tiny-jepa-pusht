@@ -1,73 +1,80 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Byte-scale JEPA Push-T</title>
+    <title>Tiny JEPA: a Push-T world model in your browser</title>
+    <meta name="description" content="A quantized JEPA world model plans Push-T from pixels, in integer arithmetic, on your device." />
     <link rel="stylesheet" href="style.css" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   </head>
   <body>
-    <header class="top">
-      <div>
-        <p class="kicker">Integer JEPA · bit-exact CEM</p>
-        <h1>Push-T in a packed world model</h1>
-      </div>
-      <div class="status-pills">
-        <span id="weight-label" class="pill warn">UNTUNED / SMOKE WEIGHTS</span>
-        <span id="runtime-label" class="pill">WASM loading…</span>
-      </div>
+    <header>
+      <h1>A Push-T world model in <span id="bytes">…</span></h1>
+      <p>
+        An 18-million-parameter JEPA, distilled into a small integer network that plans on your
+        device. It sees only two 64×64 images: the current frame and the goal.
+      </p>
     </header>
 
-    <main class="split">
-      <section class="pane">
-        <div class="pane-head">
-          <h2>Closed-loop Push-T</h2>
-          <p>Drag the green T to set the goal. The planner sees pixels only.</p>
-        </div>
-        <canvas id="world" width="512" height="512"></canvas>
+    <main>
+      <section aria-labelledby="world-title">
+        <h2 id="world-title">Simulator</h2>
+        <canvas id="world" width="1024" height="1024" aria-label="Push-T arena. Drag the outlined T to move the goal."></canvas>
+        <p id="status" role="status">Loading the model…</p>
         <div class="controls">
-          <button id="btn-reset" type="button">Reset episode</button>
-          <button id="btn-step" type="button">Plan + step</button>
-          <button id="btn-run" type="button">Run closed loop</button>
-          <button id="btn-stop" type="button">Stop</button>
+          <button id="run" class="primary" disabled>Run</button>
+          <button id="next" disabled>Next task</button>
+          <button id="bench" disabled>Benchmark all tasks</button>
         </div>
-        <dl class="meta">
-          <div><dt>Steps</dt><dd id="step-count">0 / 50</dd></div>
-          <div><dt>Success</dt><dd id="success-flag">no</dd></div>
-          <div><dt>Seed</dt><dd id="seed-label">42</dd></div>
-        </dl>
+        <ul class="legend">
+          <li><i class="swatch block"></i>Block</li>
+          <li><i class="swatch goal"></i>Goal pose, drag to move</li>
+          <li><i class="swatch agent"></i>Pusher</li>
+          <li><i class="swatch path"></i>Planned pusher path</li>
+        </ul>
       </section>
 
-      <section class="pane">
-        <div class="pane-head">
-          <h2>Imagined latent rollout</h2>
-          <p>Each point is one predicted latent after an action block.</p>
+      <section aria-labelledby="mind-title">
+        <h2 id="mind-title">What the model sees and expects</h2>
+        <div class="views">
+          <figure><canvas id="obs" width="64" height="64"></canvas><figcaption>Observation</figcaption></figure>
+          <figure><canvas id="goal" width="64" height="64"></canvas><figcaption>Goal image</figcaption></figure>
+          <dl>
+            <div><dt>Plan time</dt><dd id="ms">–</dd></div>
+            <div><dt>Futures imagined</dt><dd id="futures">–</dd></div>
+            <div><dt>Environment steps</dt><dd id="steps">0 / 50</dd></div>
+          </dl>
         </div>
-        <canvas id="latent" width="512" height="320"></canvas>
-        <div class="bytes">
-          <div>
-            <p class="label">Deployed model</p>
-            <p id="byte-count" class="big">—</p>
-          </div>
-          <div>
-            <p class="label">LeWM teacher</p>
-            <p class="big muted">72.3 MB</p>
-          </div>
+        <p class="note">The pale green T is painted on the simulator's floor. It is not the goal.</p>
+        <h3>Latent distance to goal, by environment step</h3>
+        <div class="chart">
+          <svg id="chart" viewBox="0 0 520 220" role="img" aria-label="Latent distance to goal over environment steps"></svg>
+          <div id="tip" hidden></div>
         </div>
-        <div class="hash-block">
-          <p class="label">Deterministic SHA-256 plan hash</p>
-          <code id="plan-hash">—</code>
-        </div>
-        <p id="cost-line" class="cost">Best latent cost: —</p>
+        <ul class="legend">
+          <li><i class="line imagined"></i>Imagined by the predictor</li>
+          <li><i class="line actual"></i>Encoded from the real frame</li>
+        </ul>
+        <details>
+          <summary>Values as a table</summary>
+          <table id="table"><thead><tr><th>Step</th><th>Imagined</th><th>Actual</th></tr></thead><tbody></tbody></table>
+        </details>
+        <p class="hash">Plan SHA-256 <code id="hash">–</code></p>
         <p class="note">
-          Smoke weights are randomly initialized and packed for bit-exact playback.
-          They are not a distilled Push-T controller. Official success rates stay
-          pending until the GPU runbook finishes.
+          The planner is integer-only, so this hash is the same in this browser, in native Rust and in
+          the Python reference for the same images and seed.
         </p>
       </section>
     </main>
-    <script src="pusht.js"></script>
-    <script src="app.js"></script>
+
+    <footer>
+      <p>
+        Tasks come from replays of human demonstrations that the student never saw in training. Each asks for the state
+        reached 25 steps later, within 50 steps. Goals you drag yourself can be harder than
+        anything in the benchmark.
+      </p>
+    </footer>
+    <script type="module" src="app.js"></script>
   </body>
 </html>

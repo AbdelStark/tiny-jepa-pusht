@@ -1,57 +1,42 @@
-from jepa_pusht.spec import ACT_MAX, ACT_MIN
+"""Vectorized integer primitives. `rust/src/fixedpoint.rs` is the deployed twin."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from jepa_pusht.spec import ACT_MAX, ACTION_LIMIT
 
 
-def sat_i16(value: int) -> int:
-    if value > ACT_MAX:
-        return ACT_MAX
-    if value < ACT_MIN:
-        return ACT_MIN
-    return int(value)
+def sat_i16(value: np.ndarray) -> np.ndarray:
+    return np.clip(value, -ACT_MAX - 1, ACT_MAX)
 
 
-def sat_action(value: int) -> int:
-    if value > 32767:
-        return 32767
-    if value < -32767:
-        return -32767
-    return int(value)
+def sat_action(value: np.ndarray) -> np.ndarray:
+    return np.clip(value, -ACTION_LIMIT, ACTION_LIMIT)
 
 
-def round_shift(product: int, shift: int) -> int:
-    if shift <= 0:
-        return int(product)
-    rounding = 1 << (shift - 1)
-    if product >= 0:
-        return (product + rounding) >> shift
-    return -(((-product) + rounding) >> shift)
+def round_shift(value: np.ndarray, shift: int) -> np.ndarray:
+    """Right shift rounding to nearest, ties away from zero."""
+    value = np.asarray(value, dtype=np.int64)
+    if shift == 0:
+        return value
+    magnitude = (np.abs(value) + (1 << (shift - 1))) >> shift
+    return np.where(value >= 0, magnitude, -magnitude)
 
 
-def requantize(acc: int, multiplier: int, shift: int) -> int:
-    return sat_i16(round_shift(int(acc) * int(multiplier), int(shift)))
+def requantize(acc: np.ndarray, mult: np.ndarray | int, shift: int) -> np.ndarray:
+    return sat_i16(round_shift(np.asarray(acc, dtype=np.int64) * mult, shift))
 
 
-def round_div(numerator: int, denominator: int) -> int:
-    if denominator <= 0:
-        raise ValueError("denominator must be positive")
-    if numerator >= 0:
-        return (numerator + denominator // 2) // denominator
-    return -((-numerator + denominator // 2) // denominator)
+def round_div(num: np.ndarray, den: int) -> np.ndarray:
+    """Division rounding to nearest, ties away from zero."""
+    num = np.asarray(num, dtype=np.int64)
+    magnitude = (np.abs(num) + den // 2) // den
+    return np.where(num >= 0, magnitude, -magnitude)
 
 
-def isqrt(value: int) -> int:
-    if value <= 0:
-        return 0
-    x = value
-    y = (x + 1) // 2
-    while y < x:
-        x = y
-        y = (x + value // x) // 2
-    return x
-
-
-def pixel_to_act(pixel: int) -> int:
-    return sat_i16((int(pixel) - 128) << 8)
-
-
-def relu(value: int) -> int:
-    return value if value > 0 else 0
+def isqrt(value: np.ndarray) -> np.ndarray:
+    flat = np.asarray(value, dtype=np.int64)
+    return np.array([math.isqrt(max(int(v), 0)) for v in flat.ravel()]).reshape(flat.shape)
