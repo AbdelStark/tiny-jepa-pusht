@@ -7,7 +7,7 @@ MODEL ?= z96_int8
 TASKS ?= official
 WASM := rust/target/wasm32-unknown-unknown/release/jepa_pusht.wasm
 
-.PHONY: help setup native wasm lint types abi test test-python test-rust parity e2e check \
+.PHONY: help setup native wasm lint types abi test test-python test-rust parity e2e evidence check \
         data labels train export eval demo gate report serve
 
 help: ## List targets
@@ -32,7 +32,7 @@ lint: ## Ruff, rustfmt and clippy
 	cd rust && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
 
 types: ## Strict public signatures and evidence record types
-	$(RUN) mypy --strict --follow-imports=silent jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline,records,data,registry,metrics,evaluate,results}.py checks/public_api.py
+	$(RUN) mypy --strict --follow-imports=silent jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline,records,data,registry,metrics,evaluate,results,gate,report}.py checks/public_api.py
 
 abi: native ## Compile, link and execute the public C interface
 	mkdir -p build
@@ -53,7 +53,10 @@ parity: ## WASM reproduces the golden plans of the NumPy reference
 e2e: ## Drive the real page in Chromium (needs Playwright)
 	node tests/e2e.cjs
 
-check: lint types test parity ## Offline development checks (release evidence has a separate gate)
+evidence: ## Validate present research records, including partial candidates
+	$(RUN) python checks/evidence.py
+
+check: lint types test parity evidence ## Offline development checks (release evidence has a separate gate)
 
 data: ## Download and verify the expert data and teacher (160 MB)
 	$(CLI) data
