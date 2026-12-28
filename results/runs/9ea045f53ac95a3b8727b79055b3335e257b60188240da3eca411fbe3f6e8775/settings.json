@@ -1,0 +1,1 @@
+{"kind":"settings","schema":1,"stage":"export","values":{"batch":64,"bits":8,"calibration":"prefix-2-stride-2048","canonical":true,"cem":{"elites":30,"init_std":8192,"iters":30,"min_std":1,"samples":300},"headroom":1.25,"name":"z96_int8","noise_seed":0,"scaler":"train"}}
