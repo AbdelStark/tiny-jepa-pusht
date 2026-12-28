@@ -63,6 +63,8 @@ Images use rendered states. Training demonstrations overlap 44 of 50 official ta
 
 <!-- measurements:end -->
 
+[Model card](models/z96_int8.md) · [Frozen run and timing records](docs/REPRODUCE.md#frozen-run-of-2026-12-28)
+
 ## Research workflow
 
 Only `make data` fetches the pinned research inputs. The full run includes
