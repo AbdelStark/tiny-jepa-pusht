@@ -66,7 +66,7 @@ This keeps the measured dependency bytes fixed across a release bump.
 | `pytest>=8`, `ruff>=0.12`, `mypy>=1.14,<2` | test discovery, existing lint rules and strict checks on supported public modules |
 | Rust toolchain `1.99.1`, edition 2021, `sha2>=0.10,<0.11` without defaults | locked builds, slice chunk API, native and `wasm32-unknown-unknown` target, digest implementation shared by targets |
 | Node `22.x` for CI, npm `10.x` with lock format 3, `playwright==1.63.0` and its matching Chromium build | native ES modules, BigInt, consistent browser tests. The page has no third-party JS dependency. |
-| POSIX build host, Bash `>=3.2`, Make `>=3.81`, Git `>=2.30` | recipe shell, existing make expressions and source provenance |
+| POSIX build host, Bash `>=3.2`, Make `>=3.81`, Git `>=2.30`, jq `>=1.6` | recipe shell, existing make expressions, source provenance and JSON rule checks in the release job and its tests |
 
 Pin reusable CI steps by immutable commit matching the existing interface
 generations for checkout v4, environment setup v6, Rust cache v2, Node setup

@@ -4,6 +4,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      existing_tag:
+        type: string
+        description: From main only, recheck a signed version with exact active tag rules
+        required: false
       publish:
         type: boolean
         description: Publish verified archives to this existing tag after review
@@ -12,8 +16,11 @@ on:
 permissions:
   contents: read
 
+env:
+  TAG_NAME: ${{ inputs.existing_tag || github.ref_name }}
+
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.existing_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -22,28 +29,53 @@ jobs:
     timeout-minutes: 5
     outputs:
       digest: ${{ steps.seal.outputs.digest }}
+      object: ${{ steps.seal.outputs.object }}
+      commit: ${{ steps.seal.outputs.commit }}
+      protected: ${{ steps.seal.outputs.protected }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: refs/tags/${{ env.TAG_NAME }}
           fetch-depth: 0
           persist-credentials: false
       - name: Require a protected tag on reviewed main history
         env:
           TRUSTED: ${{ github.repository == 'AbdelStark/tiny-jepa-pusht' && !github.event.repository.fork }}
           PROTECTED: ${{ github.ref_protected }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -eo pipefail
           test "$TRUSTED" = true
-          test "$PROTECTED" = true
-          test "$GITHUB_REF_TYPE" = tag
-          [[ "$GITHUB_REF_NAME" =~ ^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+          [[ "$TAG_NAME" =~ ^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+          if test "$GITHUB_REF_TYPE" = tag; then
+            test "$PROTECTED" = true
+            test "$GITHUB_REF_NAME" = "$TAG_NAME"
+          else
+            test "$GITHUB_EVENT_NAME" = workflow_dispatch
+            test "$GITHUB_REF" = refs/heads/main
+            api="repos/$GITHUB_REPOSITORY"
+            object=$(git rev-parse "refs/tags/$TAG_NAME^{tag}")
+            test "$(gh api "$api/git/tags/$object" --jq .verification.verified)" = true
+            ids=$(gh api --paginate "$api/rulesets" --jq '.[] | select(.target=="tag" and .enforcement=="active") | .id')
+            for id in $ids; do
+              gh api "$api/rulesets/$id"
+            done | jq -se --arg ref "refs/tags/$TAG_NAME" '
+              [.[] | select(.target=="tag" and .enforcement=="active"
+                and .conditions.ref_name.include==[$ref] and .conditions.ref_name.exclude==[])
+                | .rules[].type] | contains(["creation","deletion","update"])'
+          fi
           git merge-base --is-ancestor HEAD origin/main
       - name: Read the independent checksum digest from the protected annotated tag
         id: seal
         run: |
-          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$(git rev-parse HEAD)"
-          subject=$(git for-each-ref --format='%(objecttype) %(contents:subject)' "$GITHUB_REF")
+          ref="refs/tags/$TAG_NAME"
+          test "$(git rev-parse "$ref^{commit}")" = "$(git rev-parse HEAD)"
+          subject=$(git for-each-ref --format='%(objecttype) %(contents:subject)' "$ref")
           [[ "$subject" =~ ^tag\ SHA256SUMS\ ([0-9a-f]{64})$ ]] || exit 1
           echo "digest=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "object=$(git rev-parse "$ref")" >> "$GITHUB_OUTPUT"
+          echo "protected=true" >> "$GITHUB_OUTPUT"
 
   verify:
     needs: source
@@ -52,9 +84,12 @@ jobs:
     timeout-minutes: 45
     outputs:
       digest: ${{ needs.source.outputs.digest }}
+      object: ${{ needs.source.outputs.object }}
+      protected: ${{ needs.source.outputs.protected }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ needs.source.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
@@ -73,9 +108,9 @@ jobs:
           UV_OFFLINE: '1'
           HF_HUB_OFFLINE: '1'
           CARGO_NET_OFFLINE: 'true'
-          PROTECTED: ${{ github.ref_protected }}
+          PROTECTED: ${{ needs.source.outputs.protected }}
           TRUSTED: ${{ github.repository == 'AbdelStark/tiny-jepa-pusht' && !github.event.repository.fork }}
-          RELEASE_REF: ${{ github.ref }}
+          RELEASE_REF: refs/tags/${{ env.TAG_NAME }}
         run: |
           (cd python && uv run --frozen python -m checks.release tag)
           make check wasm
@@ -84,7 +119,7 @@ jobs:
           git diff --exit-code
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: refs/heads/release-inventory/${{ github.ref_name }}
+          ref: refs/heads/release-inventory/${{ env.TAG_NAME }}
           path: build/transfer
           persist-credentials: false
       - name: Verify the sealed archives without running transferred binaries
@@ -103,7 +138,7 @@ jobs:
 
   publish:
     needs: verify
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_protected
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && needs.verify.outputs.protected == 'true'
     environment: release-publication
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -117,13 +152,15 @@ jobs:
       - name: Publish only the previously verified files
         env:
           DIGEST: ${{ needs.verify.outputs.digest }}
+          APPROVED_TAG: ${{ needs.verify.outputs.object }}
           GH_TOKEN: ${{ github.token }}
         working-directory: release
         run: |
           echo "$DIGEST  SHA256SUMS" | sha256sum --check
           sha256sum --check --strict SHA256SUMS
           mapfile -t files < <(cut -c67- SHA256SUMS)
-          source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG_NAME" --jq .object.sha)" = "$APPROVED_TAG"
+          source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG_NAME"
           {
             echo "See the [release notes]($source_url/CHANGELOG.md), [results]($source_url/README.md#measurements) and [installation instructions]($source_url/docs/REPRODUCE.md#installation-and-packaging)."
             echo
@@ -131,8 +168,8 @@ jobs:
             echo
             echo "    $DIGEST  SHA256SUMS"
           } > ../notes.md
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Tiny JEPA for Push-T $GITHUB_REF_NAME" --notes-file ../notes.md SHA256SUMS "${files[@]}"
+          gh release create "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Tiny JEPA for Push-T $TAG_NAME" --notes-file ../notes.md SHA256SUMS "${files[@]}"
           mkdir ../download
-          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir ../download
+          gh release download "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --dir ../download
           diff -qr . ../download
