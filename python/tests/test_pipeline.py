@@ -116,6 +116,7 @@ def test_defaults_and_lazy_help(tmp_path):
 )
 def test_streams(capfd, tmp_path, monkeypatch, failure, code, status):
     def dispatch(args, stage):
+        progress("check", 1, 1, "preflight")
         stage.begin({"foo": 1}, [], p.describe_host("integer", 1, 1))
         os.write(1, b"secret")
         os.write(2, b"secret")
@@ -130,6 +131,8 @@ def test_streams(capfd, tmp_path, monkeypatch, failure, code, status):
     out, err = capfd.readouterr()
     assert "secret" not in out + err
     rows = list(map(json.loads, err.splitlines()))
+    assert rows[0]["event"] == "start" and rows[0]["run_id"]
+    assert all(r["run_id"] == rows[0]["run_id"] for r in rows)
     assert [r["seq"] for r in rows[:3]] == [0, 1, 2]
     assert len(rows[2]["message"].encode()) == 512
     assert [r["elapsed_ms"] for r in rows[:3]] == sorted(r["elapsed_ms"] for r in rows[:3])

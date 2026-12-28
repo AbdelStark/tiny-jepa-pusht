@@ -62,7 +62,8 @@ def protocol_streams() -> Iterator[tuple[TextIO, TextIO]]:
 
 def progress(unit: str, index: int, count: int, description: str = "") -> None:
     stage = _CURRENT.get()
-    if stage is not None:
+    # Demo preflight checks the scientific gate before a run identity exists.
+    if stage is not None and stage.run_id is not None:
         stage.emit("progress", description, unit=unit, index=index, count=count)
 
 
