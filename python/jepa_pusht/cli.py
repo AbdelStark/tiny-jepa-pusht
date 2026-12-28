@@ -159,7 +159,9 @@ def dispatch(args: argparse.Namespace, stage: Stage) -> list[Ref]:
         from jepa_pusht.export import run_stage
     elif args.command == "eval":
         from jepa_pusht.evaluate import run_stage
-    elif args.command in ("fixture", "demo"):
+    elif args.command == "fixture":
+        from jepa_pusht.fixtures import run_stage
+    elif args.command == "demo":
         from jepa_pusht.bundle import run_stage
     elif args.command == "gate":
         from jepa_pusht.gate import run_stage

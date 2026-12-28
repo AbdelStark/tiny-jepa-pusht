@@ -32,7 +32,7 @@ lint: ## Ruff, rustfmt and clippy
 	cd rust && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
 
 types: ## Strict public signatures and evidence record types
-	$(RUN) mypy --strict --follow-imports=silent jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline,records,data,registry,metrics,evaluate,results,gate,report}.py checks/public_api.py
+	$(RUN) mypy --strict --follow-imports=silent jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline,records,data,registry,metrics,evaluate,results,gate,report,fixtures}.py checks/public_api.py
 
 abi: native ## Compile, link and execute the public C interface
 	mkdir -p build
@@ -47,7 +47,9 @@ test-rust: ## Rust tests
 
 test: test-python test-rust abi ## Unit tests and C ABI checks
 
-parity: ## WASM reproduces the golden plans of the NumPy reference
+parity: native ## Compare full plan records on all hosts and reject malformed graphs
+	$(RUN) python checks/parity.py
+	node tests/runtime.mjs
 	node tests/parity.mjs
 
 e2e: ## Drive the real page in Chromium (needs Playwright)
