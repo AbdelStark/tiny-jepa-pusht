@@ -6,7 +6,7 @@ import pytest
 from checks import package, release
 from checks.archives import checksums, pack
 from jepa_pusht.errors import StageError
-from jepa_pusht.provenance import ref, sha256_file, write_json
+from jepa_pusht.provenance import LOCKS, read_json, ref, sha256_file, write_json
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -60,7 +60,16 @@ def test_verified_download_and_whole_site_rollback(tmp_path, monkeypatch):
     ):
         (folder / name).write_bytes(b"synthetic")
     artifacts = [ref(p, p.name) for p in sorted(folder.iterdir())]
-    bundle = release.validate_bundle(ROOT / "web")
+    root = tmp_path / "source"
+    shutil.copytree(ROOT / "web", root / "web")
+    for name in package.LICENSES:
+        shutil.copyfile(ROOT / name, root / name)
+    timings = ["docs/timings/1/model-" + runtime + ".json" for runtime in ("native", "wasm")]
+    for name in (*LOCKS, release.GRAPH, release.GATE, release.INVENTORY, *timings):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(web["model.jepa"] if name == release.GRAPH else b"fixture")
+    monkeypatch.setattr(release.docs, "versions", lambda _: package.VERSION)
     write_json(
         folder / release.MANIFEST,
         dict(
@@ -69,12 +78,12 @@ def test_verified_download_and_whole_site_rollback(tmp_path, monkeypatch):
             version=package.VERSION,
             target=package.target(),
             commit=commit,
-            locks=[],
-            policy={},
-            model=bundle["model"],
-            module=bundle["module"],
-            timings=[],
-            notices={},
+            locks=[ref(root / name, name) for name in LOCKS],
+            policy=ref(root / release.GATE, release.GATE),
+            model=ref(root / release.GRAPH, release.GRAPH),
+            module=ref(root / release.MODULE, release.MODULE),
+            timings=[ref(root / name, name) for name in timings],
+            notices=ref(root / release.INVENTORY, release.INVENTORY),
             artifacts=artifacts,
             previous=None,
         ),
@@ -92,7 +101,15 @@ def test_verified_download_and_whole_site_rollback(tmp_path, monkeypatch):
 
     monkeypatch.setattr(release, "validate_bundle", demo)
     restored = tmp_path / "restored"
-    release.site(ROOT, folder, restored, outer)
+    release.site(root, folder, restored, outer)
+    (root / timings[0]).write_bytes(b"stale")
+    with pytest.raises(StageError):
+        release.site(root, folder, tmp_path / "stale", outer)
+    assert not (tmp_path / "stale").exists()
+    entry = read_json(folder / release.MANIFEST)
+    for key in ("locks", "timings", "notices", "policy", "model", "module"):
+        with pytest.raises(StageError):
+            release.source_refs({**entry, key: []})
     assert {p.name: p.read_bytes() for p in restored.iterdir()} == web
     for digest, revision in ((outer, "f" * 40), ("0" * 64, commit)):
         with pytest.raises(StageError):

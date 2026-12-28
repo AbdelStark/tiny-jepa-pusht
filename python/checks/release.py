@@ -17,6 +17,7 @@ from jepa_pusht.distribution import INVENTORY, cleared
 from jepa_pusht.errors import StageError
 from jepa_pusht.gate import verified_evidence
 from jepa_pusht.provenance import (
+    COMMIT,
     LOCKS,
     checked_ref,
     fields,
@@ -104,6 +105,23 @@ def manifest(root, artifacts, timings, previous=None):
     )
 
 
+def source_refs(obj):
+    for field in ("locks", "timings", "artifacts"):
+        require(isinstance(obj[field], list), field)
+    exact([checked_ref(r)["path"] for r in obj["locks"]], list(LOCKS), "locks")
+    refs = [checked_ref(obj[k]) for k in ("model", "module", "policy", "notices")]
+    exact([r["path"] for r in refs], [GRAPH, MODULE, GATE, INVENTORY], "sources")
+    timings = [checked_ref(r)["path"] for r in obj["timings"]]
+    require(
+        timings
+        in [
+            [f"docs/timings/{i}/model-{runtime}.json" for runtime in bench.RUNTIMES] for i in (1, 2)
+        ],
+        "timings",
+    )
+    return [*refs, *obj["locks"], *obj["timings"]]
+
+
 def verify_download(directory, version, commit, digest):
     """Use a checksum digest transported separately from the downloaded directory."""
     exact(sha256_file(resolve_output(directory, CHECKSUMS)), digest, "checksums_digest")
@@ -113,6 +131,9 @@ def verify_download(directory, version, commit, digest):
         kind="release",
     )
     exact([obj["version"], obj["commit"]], [version, commit], "source")
+    require(isinstance(commit, str) and COMMIT.fullmatch(commit) is not None, "commit")
+    require(obj["previous"] is None or isinstance(obj["previous"], str), "previous")
+    source_refs(obj)
     require(
         isinstance(obj["target"], str) and bool(re.fullmatch(r"[a-z0-9_-]+", obj["target"])),
         "target",
@@ -189,6 +210,8 @@ def site(root, previous, destination, digest=None):
     commit, dirty = git_state(root)
     require(not dirty and cleared(root), "source", "E_GATE")
     release = verify_download(previous, docs.versions(root), commit, digest)
+    for item in source_refs(release):
+        verify_ref(resolve_output(root, item["path"]), item)
     web = {name: (root / "web" / name).read_bytes() for name in package.WEB}
     for name in package.LICENSES:
         web[name] = (root / name).read_bytes()

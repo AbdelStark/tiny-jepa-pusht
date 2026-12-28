@@ -21,15 +21,15 @@ def tree(tmp_path):
     ):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(project / name, tmp_path / name)
+    doc = read_json(tmp_path / INVENTORY)
+    for row in doc["assets"]:
+        row.update(redistribute=False, reviewed_by="")
+    write_json(tmp_path / INVENTORY, doc)
     return tmp_path
 
 
 def test_pending_is_not_authorization(tree, tmp_path):
     doc = read_json(tree / INVENTORY)
-    for row in doc["assets"]:
-        if row["asset"] == "models/z96_int8.jepa":
-            row.update(redistribute=False, reviewed_by="")
-    write_json(tree / INVENTORY, doc)
     assert not cleared(tree)
     doc["assets"].pop()
     write_json(tree / INVENTORY, doc)
