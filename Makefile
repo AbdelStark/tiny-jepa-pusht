@@ -23,7 +23,7 @@ native: ## Build the native planner (cdylib and CLI)
 	cd rust && cargo build --release --locked
 
 wasm: ## Build the browser runtime into web/
-	cd rust && RUSTFLAGS="-C target-feature=+simd128" cargo build --release --locked --lib --target wasm32-unknown-unknown
+	cd rust && RUSTFLAGS="-C target-feature=+simd128 -C strip=symbols" cargo build --release --locked --lib --target wasm32-unknown-unknown
 	$(RUN) python checks/web_bundle.py --module ../$(WASM)
 
 lint: ## Ruff, rustfmt and clippy

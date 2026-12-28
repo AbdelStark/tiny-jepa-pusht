@@ -145,7 +145,7 @@ def context(root, runtime):
     version = output("node", "--version") if wasm else platform.python_version()
     compiler = output("rustc", "-Vv").replace("\n", " ")
     flags = (
-        "release --locked --target wasm32-unknown-unknown -C target-feature=+simd128"
+        "release --locked --target wasm32-unknown-unknown -C target-feature=+simd128 -C strip=symbols"
         if wasm
         else "release --locked"
     )

@@ -39,7 +39,7 @@ git diff --exit-code
 ```
 
 Review first checks the committed module. A rebuild uses the pinned
-toolchain, release profile and SIMD. A changed local compiler output must
+toolchain, release profile, SIMD and stripped symbols. A changed local compiler output must
 pass the same vectors. Review the byte diff and its runtime source commit
 before updating the receipt. The [smoke example](spec/02-public-api.md#minimal-replay)
 uses a 24,248-byte fixture. A native replay from the root is
