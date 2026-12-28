@@ -1,6 +1,7 @@
 """Both fixture pass and failure cases exercise the production verifier."""
 
 import json
+import shutil
 from contextlib import contextmanager
 from dataclasses import replace
 
@@ -35,6 +36,30 @@ def failed(root, expected):
     decision = check_gate(root)
     assert not decision["passed"]
     assert {item["id"] for item in decision["checks"] if not item["passed"]} >= set(expected)
+
+
+def test_training_only_tree(corpus, tmp_path, monkeypatch):
+    from checks import evidence
+
+    monkeypatch.setattr(evidence, "cleared", lambda root: False)
+    tree = tmp_path / "clone"
+    shutil.copytree(
+        corpus, tree, ignore=shutil.ignore_patterns("work", "models", "results", "docs")
+    )
+    runs = corpus / "results/runs"
+    for pattern in ("*/metrics.jsonl", "*/shard-000.json"):
+        folder = next(runs.glob(pattern)).parent
+        shutil.copytree(folder, tree / "results/runs" / folder.name)
+    assert evidence.check(tree).startswith("Verified training and label receipts")
+    failed(tree, ["identity", "coverage"])
+    for filename in ("metrics.jsonl", "shard-011.json", "split.json"):
+        with mutate(next((tree / "results/runs").glob("*/" + filename))) as record:
+            record.unlink()
+            with pytest.raises(StageError):
+                evidence.check(tree)
+    write_json(tree / "results/dev/tasks.json", {"schema": 1, "kind": "tasks"})
+    with pytest.raises(StageError):
+        evidence.check(tree)
 
 
 def test_empty(tmp_path):

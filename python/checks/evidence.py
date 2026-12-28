@@ -5,9 +5,9 @@ from pathlib import Path
 from checks.candidate import CARD, DECISION, retain
 from jepa_pusht.distribution import cleared
 from jepa_pusht.gate import verified_evidence
-from jepa_pusht.provenance import read_json, resolve_output, resolve_root
-from jepa_pusht.records import MODEL, exact, require
-from jepa_pusht.registry import GRAPH, REGISTRY, label_marker, read_registry
+from jepa_pusht.provenance import read_json, resolve_output, resolve_root, validate_manifest
+from jepa_pusht.records import MODEL, exact, lookup, require
+from jepa_pusht.registry import CONFIG, GRAPH, REGISTRY, check_training, label_marker, read_registry
 from jepa_pusht.report import SVG, render
 from jepa_pusht.results import GATE, SELECTIONS, freeze_commit, read_result
 
@@ -23,18 +23,7 @@ def check(root: Path) -> str:
         for path in (root / "results").rglob("*")
         if path.is_file() or path.is_symlink()
     }
-    if not (root / REGISTRY).exists():
-        require(
-            not staged
-            and not released
-            and not reported
-            and not any((root / name).exists() for name in (GRAPH, GATE)),
-            "partial",
-            "E_GATE",
-        )
-        return "No research candidate. Only the offline fixture checks apply."
-    registry = read_registry(root)
-    label = label_marker(registry["training"])["path"].split("/")[3]
+    registry = read_registry(root) if resolve_output(root, REGISTRY).exists() else None
     inventory = set()
 
     def receipts(key, *extra):
@@ -42,8 +31,34 @@ def check(root: Path) -> str:
             f"results/runs/{key}/{name}" for name in ("manifest.json", "settings.json", *extra)
         )
 
-    receipts(label, "split.json", *(f"shard-{i:03d}.json" for i in range(36)))
-    receipts(registry["training"]["run_id"], "metrics.jsonl")
+    # Full training records can precede permission to distribute a graph.
+    for path in sorted((root / "results/runs").glob("*/metrics.jsonl")):
+        key = path.parent.name
+        if registry and registry["training"]["run_id"] == key:
+            training = registry["training"]
+        else:
+            marker = resolve_output(root, f"results/runs/{key}/manifest.json")
+            training = validate_manifest(read_json(marker))
+            exact(training["run_id"], key, "training_id")
+            parents = training["inputs"]
+            archives = [lookup(parents, f"work/labels/shard-{i:03d}.npz") for i in range(36)]
+            check_training(root, training, archives, lookup(parents, CONFIG))
+        label = label_marker(training)["path"].split("/")[3]
+        receipts(label, "split.json", *(f"shard-{i:03d}.json" for i in range(36)))
+        receipts(key, "metrics.jsonl")
+
+    if registry is None:
+        require(
+            staged == inventory
+            and not released
+            and not reported
+            and not any(resolve_output(root, name).exists() for name in (GRAPH, GATE)),
+            "partial",
+            "E_GATE",
+        )
+        if inventory:
+            return "Verified training and label receipts. No registered graph or evaluation."
+        return "No research candidate. Only the offline fixture checks apply."
     receipts(registry["export"]["run_id"])
     freeze = freeze_commit(root) if (root / GATE).exists() else None
     seen = 0
