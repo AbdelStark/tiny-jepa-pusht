@@ -1,7 +1,9 @@
+import re
 import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 
 from checks import package, release
 from checks.archives import checksums, pack
@@ -9,6 +11,48 @@ from jepa_pusht.errors import StageError
 from jepa_pusht.provenance import LOCKS, read_json, ref, sha256_file, write_json
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_publication_requires_a_successful_review_and_separate_write_job():
+    def workflow(name):
+        source = (ROOT / ".github/workflows" / (name + ".yml")).read_text()
+        doc = yaml.load(source, Loader=yaml.BaseLoader)
+        assert doc["permissions"] == {"contents": "read"}
+        for job in doc["jobs"].values():
+            for step in job["steps"]:
+                if "uses" in step:
+                    assert re.fullmatch(r"[^@]+@[0-9a-f]{40}", step["uses"])
+                if step.get("uses", "").startswith("actions/checkout@"):
+                    assert step["with"]["persist-credentials"] == "false"
+        return doc
+
+    ci = workflow("ci")
+    assert all("permissions" not in job for job in ci["jobs"].values())
+    build = workflow("release")
+    assert build["on"]["workflow_dispatch"]["inputs"]["publish"]["default"] == "false"
+    jobs = build["jobs"]
+    assert "permissions" not in jobs["source"] and "permissions" not in jobs["verify"]
+    assert jobs["verify"]["needs"] == "source"
+    publish = jobs["publish"]
+    assert publish["needs"] == "verify" and publish["environment"] == "release-publication"
+    assert publish["permissions"] == {"contents": "write"}
+    assert (
+        publish["if"]
+        == "github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_protected"
+    )
+    site = workflow("pages")
+    assert set(site["on"]) == {"workflow_dispatch"}
+    assert "permissions" not in site["jobs"]["stage"]
+    deploy = site["jobs"]["deploy"]
+    assert deploy["needs"] == "stage"
+    assert deploy["permissions"] == {"pages": "write", "id-token": "write"}
+
+
+@pytest.mark.parametrize("value", ["1.01.0", "1.0.00", "1.2.3-rc1", "1.2.3+local", "2.0.0"])
+def test_only_canonical_v1_tags(value):
+    with pytest.raises(StageError, match="E_GATE"):
+        release.tag("refs/tags/v" + value, value, protected=True, trusted=True)
+    release.tag("refs/tags/v1.10.11", "1.10.11", protected=True, trusted=True)
 
 
 @pytest.mark.parametrize(

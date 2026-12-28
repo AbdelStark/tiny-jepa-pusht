@@ -62,6 +62,7 @@ This keeps the measured dependency bytes fixed across a release bump.
 | `opencv-python-headless>=4.9`, `pygame>=2.6,<2.7`, `pymunk>=7,<8` | area resize, raster renderer and matching contact physics |
 | `imageio==2.37.2`, `shapely==2.1.2` | required visual-wrapper and geometry imports missing from the starting lock. [Isolated check](11-baseline.md#environment) confirms the pair. |
 | `matplotlib>=3.9` | offline report figure with a noninteractive backend |
+| `pyyaml==6.0.5` in the locked environment | Read citation and workflow metadata during offline verification without executing document tags. |
 | `pytest>=8`, `ruff>=0.12`, `mypy>=1.14,<2` | test discovery, existing lint rules and strict checks on supported public modules |
 | Rust toolchain `1.99.1`, edition 2021, `sha2>=0.10,<0.11` without defaults | locked builds, slice chunk API, native and `wasm32-unknown-unknown` target, digest implementation shared by targets |
 | Node `22.x` for CI, npm `10.x` with lock format 3, `playwright==1.63.0` and its matching Chromium build | native ES modules, BigInt, consistent browser tests. The page has no third-party JS dependency. |
