@@ -2,14 +2,14 @@
 
 [Specification PR #3](https://github.com/AbdelStark/tiny-jepa-pusht/pull/3) defines v1 at
 [`a5ee928394`](https://github.com/AbdelStark/tiny-jepa-pusht/blob/a5ee928394fb6a2db9847b362a48e4cc86e5892c/SPEC.md). The [current index](../../SPEC.md)
-links the contracts and decisions. This is the filing snapshot of
+links the contracts and decisions. The original v1.0 filing snapshot covers
 75 implementation issues, 12 subsystem trackers and 123 direct dependencies.
 Use the linked issues for current status. Each implementation issue covers
 one reviewable change. The first RFC in each row identifies the owning
 subsystem. Other RFCs describe contracts the change consumes or enforces.
 
 [Setup and parity](#milestone-v03) · [Candidate](#milestone-v04) ·
-[Release](#milestone-v10) · [Trackers](#tracking-issues) ·
+[Release](#milestone-v10) · [Motion](#milestone-v11) · [Trackers](#tracking-issues) ·
 [Contract coverage](#contract-coverage) · [Dependencies](#cross-cutting-dependencies)
 
 [Milestones](../spec/09-release-and-versioning.md#milestones) group delivery.
@@ -146,7 +146,34 @@ and unattended compute time.
 | [#14](https://github.com/AbdelStark/tiny-jepa-pusht/issues/14) | [Tracking] Model promotion and measured reports | evidence | p0 | m | [0011](../rfcs/RFC-0011-release-evidence.md#proposed-design) | Open · 5 children |
 | [#15](https://github.com/AbdelStark/tiny-jepa-pusht/issues/15) | [Tracking] Build, verification and distribution | release | p0 | l | [0012](../rfcs/RFC-0012-delivery.md#proposed-design) | Open · 16 children |
 
+## Milestone: v1.1
+
+[PR #94](https://github.com/AbdelStark/tiny-jepa-pusht/pull/94) adds [RFC-0013](../rfcs/RFC-0013-motion-student.md)
+and six implementation issues. [The subsystem tracker](https://github.com/AbdelStark/tiny-jepa-pusht/issues/101)
+records acceptance through deployment. The older tables remain the v1.0 filing
+snapshot. Follow the status links for current results.
+
+| # | Title | Area | Priority | Effort | RFC | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| [#95](https://github.com/AbdelStark/tiny-jepa-pusht/issues/95) | training: Adapt two motion coordinates and export the v2 controller | training | p0 | l | 0013, 0003, 0004 | [View](https://github.com/AbdelStark/tiny-jepa-pusht/issues/95) |
+| [#96](https://github.com/AbdelStark/tiny-jepa-pusht/issues/96) | evaluation: Reconstruct additional episodes and reachable push goals | evaluation | p0 | m | 0013, 0001, 0008 | [View](https://github.com/AbdelStark/tiny-jepa-pusht/issues/96) |
+| [#97](https://github.com/AbdelStark/tiny-jepa-pusht/issues/97) | evaluation: Replay paired controller ablations and forecast interventions | evaluation | p0 | m | 0013, 0006, 0008 | [View](https://github.com/AbdelStark/tiny-jepa-pusht/issues/97) |
+| [#98](https://github.com/AbdelStark/tiny-jepa-pusht/issues/98) | evidence: Verify the paired gate and render both controller tables | evidence | p0 | m | 0013, 0009, 0011 | [View](https://github.com/AbdelStark/tiny-jepa-pusht/issues/98) |
+| [#99](https://github.com/AbdelStark/tiny-jepa-pusht/issues/99) | demo: Publish the motion planner and compare all 50 paired replays | demo | p1 | m | 0013, 0007, 0010 | [View](https://github.com/AbdelStark/tiny-jepa-pusht/issues/99) |
+| [#100](https://github.com/AbdelStark/tiny-jepa-pusht/issues/100) | release: Qualify, sign and deploy the v1.1.0 inventory | release | p0 | m | 0013, 0012 | [View](https://github.com/AbdelStark/tiny-jepa-pusht/issues/100) |
+
+### Motion dependencies
+
+- [#95](https://github.com/AbdelStark/tiny-jepa-pusht/issues/95) blocks [#97](https://github.com/AbdelStark/tiny-jepa-pusht/issues/97) because it supplies the graph and ablation weights.
+- [#96](https://github.com/AbdelStark/tiny-jepa-pusht/issues/96) blocks [#97](https://github.com/AbdelStark/tiny-jepa-pusht/issues/97) because it pins both ordered cohorts and goals.
+- [#97](https://github.com/AbdelStark/tiny-jepa-pusht/issues/97) blocks [#98](https://github.com/AbdelStark/tiny-jepa-pusht/issues/98) because it establishes each ordered run and forecast.
+- [#98](https://github.com/AbdelStark/tiny-jepa-pusht/issues/98) blocks [#99](https://github.com/AbdelStark/tiny-jepa-pusht/issues/99) because it provides the validated site comparison and model receipt.
+- [#99](https://github.com/AbdelStark/tiny-jepa-pusht/issues/99) blocks [#100](https://github.com/AbdelStark/tiny-jepa-pusht/issues/100) because it completes the release bundle and runtime parity checks.
+- All six checks must pass before [#101](https://github.com/AbdelStark/tiny-jepa-pusht/issues/101) closes. [Reproduction steps](../REPRODUCE.md#motion-student) and [validation matrix](VALIDATION.md#motion-release) define the evidence.
+
 ## Tracking Issues
+
+- [#101](https://github.com/AbdelStark/tiny-jepa-pusht/issues/101) [Tracking] Motion student and paired Push-T evaluation
 
 Each checklist owns its linked children. A change that implements several
 RFCs has one parent and carries a label for every linked RFC.
