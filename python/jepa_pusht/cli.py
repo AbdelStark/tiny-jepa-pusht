@@ -104,6 +104,11 @@ def cmd_export(args) -> None:
             "bits": extra["bits"],
             "cem": vars(file.header.cem),
             "dev_metrics": {k: v for k, v in history[-1].items() if k.startswith("dev_")},
+            "dev_curve": [
+                {k: r[k] for k in r if k in ("phase", "step") or k.startswith("dev_")}
+                for r in history
+                if "dev_enc" in r
+            ],
             "training": json.loads((run / "manifest.json").read_text()),
         },
     )

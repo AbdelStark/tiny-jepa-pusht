@@ -127,6 +127,52 @@ def budget_block() -> str:
     return table(["Samples × iterations", "Elites", "Rollouts", "Dev success", "Median plan"], rows)
 
 
+def generalization_figure() -> None:
+    """Five-block prediction error on unseen demonstrations, with and without augmentation."""
+    curves = []
+    for label, name, color in (
+        ("Recorded trajectories only", "small_int8_expert_only", "#f47230"),
+        ("Plus symmetry-augmented ones", "small_int8", "#257de0"),
+    ):
+        path = REPO / "models" / f"{name}.json"
+        if not path.exists():
+            return
+        rows = [r for r in json.loads(path.read_text())["dev_curve"] if r["phase"] == "float"]
+        curves.append((label, color, rows))
+
+    import matplotlib
+
+    matplotlib.use("Agg")
+    matplotlib.rcParams.update({"svg.hashsalt": "jepa", "font.size": 11, "svg.fonttype": "path"})
+    import matplotlib.pyplot as plt
+
+    ink, muted, rule = "#191919", "#666666", "#dcdfe2"
+    figure, axis = plt.subplots(figsize=(7.2, 3.8), layout="constrained")
+    top = 0.0
+    for label, color, rows in curves:
+        x, y = [r["step"] / 1000 for r in rows], [r["dev_dyn_5"] for r in rows]
+        top = max(top, *y)
+        axis.plot(x, y, color=color, linewidth=2, marker="o", markersize=5, label=label)
+        axis.annotate(f"{y[-1]:.2f}", (x[-1], y[-1]), (8, 0), textcoords="offset points",
+                      va="center", color=ink)  # fmt: skip
+    copy = curves[0][2][0]["dev_copy_5"]
+    axis.axhline(copy, color=muted, linewidth=1, linestyle=(0, (4, 3)))
+    axis.annotate("Predict no change", (curves[0][2][0]["step"] / 1000, copy), (0, 5),
+                  textcoords="offset points", color=muted)  # fmt: skip
+    axis.set_ylim(0, 1.15 * max(top, copy))
+    axis.set_xlabel("Training step (thousands)", color=muted)
+    axis.set_title("Unexplained latent variance, 25 steps ahead, unseen demos",
+                   loc="left", color=ink, fontsize=12)  # fmt: skip
+    axis.grid(axis="y", color=rule, linewidth=0.8)
+    axis.set_axisbelow(True)
+    axis.tick_params(colors=muted, length=0)
+    axis.spines[:].set_visible(False)
+    axis.legend(frameon=False, loc="lower left", labelcolor=ink)
+    FIGURES.mkdir(parents=True, exist_ok=True)
+    figure.savefig(FIGURES / "generalization.svg", facecolor="white", metadata={"Date": None})
+    plt.close(figure)
+
+
 BLOCKS = {"results": results_block, "ablations": ablations_block, "budget": budget_block}
 
 
@@ -150,4 +196,5 @@ def update_readme(check: bool = False) -> None:
         print("README matches results/")
         return
     README.write_text(updated)
+    generalization_figure()
     print("README updated")
