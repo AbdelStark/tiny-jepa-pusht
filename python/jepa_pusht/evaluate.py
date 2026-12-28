@@ -148,7 +148,7 @@ def teacher_policy(teacher_dir, data: ExpertData, seed: int = CEM_SEED):
                 return self.model.get_cost(info, candidates).float()
 
     class Scaler:
-        mean, std = data.action_stats()
+        mean, std = data.action_stats("teacher")
 
         def transform(self, x):
             return (x - self.mean) / self.std

@@ -59,6 +59,7 @@ def simulated_data() -> ExpertData:
             states.append(env._get_obs())
             actions.append(action)
             env.step(action.astype(np.float64))
+    env.close()
     data.state = np.array(states, np.float32)
     data.action = np.array(actions, np.float32)
     data.length = np.full(episodes, steps)

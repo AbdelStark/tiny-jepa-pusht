@@ -54,7 +54,7 @@ labels: ## Render frames and label them with the teacher (resumable)
 	$(CLI) label --shards $(or $(SHARDS),36)
 
 train: ## Train and quantize python/configs/$(MODEL).toml
-	$(CLI) train configs/$(MODEL).toml
+	$(CLI) train configs/$(MODEL).toml --shards $(or $(SHARDS),36)
 
 export: ## Write models/$(MODEL).jepa
 	$(CLI) export $(MODEL) $(if $(CEM),--cem $(CEM))

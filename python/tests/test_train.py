@@ -6,6 +6,7 @@ import torch
 from jepa_pusht.data import ExpertData
 from jepa_pusht.export import export_student, latent_scale
 from jepa_pusht.integer import IntegerModel
+from jepa_pusht.labels import plan_shards, row_plan, write_shard
 from jepa_pusht.quant import fake_quant, quantize_weight
 from jepa_pusht.render import make_env, render_state, to_student
 from jepa_pusht.student import load_checkpoint
@@ -15,14 +16,15 @@ from tests.conftest import TINY, random_images, random_student
 
 def write_labels(data: ExpertData, path) -> None:
     env = make_env()
-    episodes = np.concatenate([data.episodes_in("train"), data.episodes_in("dev")])
-    steps = np.arange(0, 59, 5)
-    rows = (data.offset[episodes][:, None] + steps).ravel()
-    images = np.stack([to_student(render_state(env, s)) for s in data.state[rows]])
+    episodes, steps = row_plan(data, plan_shards(data)[0])
+    rows = data.offset[episodes] + steps
+    try:
+        images = np.stack([to_student(render_state(env, s)) for s in data.state[rows]])
+    finally:
+        env.close()
     mixing = np.random.default_rng(0).normal(size=(7, 192))
     latent = np.tanh((data.state[rows] / 256 - 1) @ mixing)
-    np.savez(path / "shard-000.npz", image=images, latent=latent.astype(np.float16),
-             episode=np.repeat(episodes, len(steps)), step=np.tile(steps, len(episodes)))  # fmt: skip
+    write_shard(data, path, 0, "0" * 40, images, latent, episodes, steps)
 
 
 def test_batchnorm_fusion_preserves_the_function():

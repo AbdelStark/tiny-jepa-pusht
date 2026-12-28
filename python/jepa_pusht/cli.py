@@ -1,256 +1,211 @@
-"""Pipeline entry point: data -> label -> train -> export -> eval -> report.
-
-Every stage is resumable or idempotent and reads its inputs from disk. Large artifacts live
-under the work directory; models, results and manifests that are small enough to review are
-committed to the repository.
-"""
+"""Build, evaluate and verify a local integer Push-T controller."""
 
 from __future__ import annotations
 
 import argparse
-import json
+import os
+import re
+import sys
 from pathlib import Path
+from typing import NoReturn
 
-import numpy as np
-
-from jepa_pusht.data import GOAL_OFFSET
-from jepa_pusht.format import CemConfig, load
-from jepa_pusht.provenance import REPO, manifest, sha256_bytes, write_json
-
-MODELS, RESULTS, CONFIGS = REPO / "models", REPO / "results", REPO / "python" / "configs"
-
-# Task sets. The CEM budget is chosen on `dev`; `official` and `test` are only reported.
-TASKS = {
-    "official": lambda data, n: data.official_episodes(n or 50),
-    "dev": lambda data, n: data.split_episodes("dev", n or 200),
-    "test": lambda data, n: data.split_episodes("test", n or 500),
-}
-
-
-def _data(args):
-    from jepa_pusht.data import ExpertData
-
-    return ExpertData(args.work / "expert")
+from jepa_pusht.errors import Invalid, classify, fail
+from jepa_pusht.pipeline import Stage, protocol_streams, send
+from jepa_pusht.provenance import (
+    STAGES,
+    Ref,
+    describe_host,
+    ref,
+    resolve_output,
+    resolve_root,
+    valid_name,
+)
+from jepa_pusht.spec import TASK_COUNTS, valid_cem
 
 
-def cmd_data(args) -> None:
-    from jepa_pusht.data import download
-    from jepa_pusht.teacher import download_teacher
-
-    download(args.work / "expert")
-    download_teacher(args.work / "teacher")
-    print(f"expert data and teacher verified in {args.work}")
+class Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        option = re.search(r"argument (--[a-z-]+):", message)
+        fail("E_USAGE", option[1] if option else "arguments")
 
 
-def cmd_label(args) -> None:
-    from jepa_pusht.labels import build_labels
-
-    build_labels(_data(args), args.work / "teacher", args.work / "labels", max_shards=args.shards)
-
-
-def cmd_train(args) -> None:
-    from jepa_pusht.train import LabelSet, TrainConfig, train
-
-    config = TrainConfig.load(args.config)
-    labels = LabelSet(_data(args), args.work / "labels", args.shards)
-    out = args.work / "runs" / config.name
-    write_json(
-        out / "manifest.json",
-        manifest(config=config.to_dict(), label_shards=labels.shards, frames=len(labels.image)),
-    )
-    train(config, labels, out)
+def _number(text: str) -> int:
+    if not re.fullmatch(r"[0-9]{1,10}", text):
+        raise argparse.ArgumentTypeError("expected an unsigned decimal")
+    return int(text)
 
 
-def cmd_export(args) -> None:
-    from jepa_pusht.export import export_student
-    from jepa_pusht.student import load_checkpoint
-    from jepa_pusht.train import LabelSet
-
-    run = args.work / "runs" / args.name
-    student, extra = load_checkpoint(run / "final.pt")
-    labels = LabelSet(_data(args), args.work / "labels", 2)
-    calibration = labels.train_starts[:: max(1, len(labels.train_starts) // 2048)]
-    file = export_student(
-        student,
-        bits=extra["bits"],
-        images=labels.image[calibration],
-        blocks=labels.blocks_for(calibration),
-        action_mean=labels.action_mean,
-        action_std=labels.action_std,
-        cem=CemConfig(*args.cem),
-    )
-    MODELS.mkdir(exist_ok=True)
-    (MODELS / f"{args.name}.jepa").write_bytes(file.raw)
-    history = [json.loads(line) for line in open(run / "metrics.jsonl")]
-    write_json(
-        MODELS / f"{args.name}.json",
-        {
-            "file": f"{args.name}.jepa",
-            "sha256": sha256_bytes(file.raw),
-            "bytes": file.byte_accounting(),
-            "bits": extra["bits"],
-            "cem": vars(file.header.cem),
-            "dev_metrics": {k: v for k, v in history[-1].items() if k.startswith("dev_")},
-            "training": json.loads((run / "manifest.json").read_text()),
-        },
-    )
-    print(json.dumps(file.byte_accounting()))
+def _name(text: str) -> str:
+    try:
+        return valid_name(text)
+    except Invalid as error:
+        raise argparse.ArgumentTypeError("invalid name") from error
 
 
-def _result_path(system: str, tasks: str, label: str) -> Path:
-    return RESULTS / tasks / f"{system}{'-' + label if label else ''}.json"
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = Parser(prog="jepa-pusht", description=__doc__, allow_abbrev=False)
+    parser.add_argument("--work", type=Path, help="directory for large private artifacts")
+    sub = parser.add_subparsers(dest="command", required=True)
+    commands = {k: sub.add_parser(k, allow_abbrev=False) for k in STAGES}
+    for cmd in ("train", "label"):
+        commands[cmd].add_argument("--shards", type=_number)
+    commands["train"].add_argument("config", type=Path)
+    for cmd in ("export", "demo"):
+        commands[cmd].add_argument("name", type=_name)
+    commands["export"].add_argument("--cem", type=_number, nargs=3, default=[300, 30, 30])
+    commands["demo"].add_argument("--n", type=_number, default=50)
+    p = commands["eval"]
+    p.add_argument("system", type=lambda s: s if s in ("teacher", "no-op") else _name(s))
+    p.add_argument("--tasks", choices=TASK_COUNTS, default="official")
+    p.add_argument("--n", type=_number)
+    p.add_argument("--cem", type=_number, nargs="+", help="samples elites iters [init_std]")
+    p.add_argument("--execute-blocks", type=_number)
+    p.add_argument("--seed", type=_number)
+    p.add_argument("--workers", type=_number)
+    p.add_argument("--label", type=_name)
+    commands["report"].add_argument("--check", action="store_true")
+
+    switches = [s.partition("=")[0] for s in argv if s.startswith("--")]
+    if len(set(switches)) != len(switches):
+        fail("E_USAGE", "duplicate")
+    args = parser.parse_args(argv)
+    if getattr(args, "shards", None) is not None and not 1 <= args.shards <= 66:
+        fail("E_USAGE", "shards")
+    if getattr(args, "cem", None) is not None and (
+        len(args.cem) not in (3, 4) or not valid_cem(*args.cem)
+    ):
+        fail("E_USAGE", "cem")
+    if args.command == "demo" and not 1 <= args.n <= 50:
+        fail("E_USAGE", "n")
+    if args.command == "eval":
+        total = TASK_COUNTS[args.tasks]
+        if args.n is None:
+            args.n = total
+        if not 1 <= args.n <= total:
+            fail("E_USAGE", "n")
+        if args.system in ("teacher", "no-op"):
+            if any(x is not None for x in (args.cem, args.execute_blocks, args.workers)):
+                fail("E_USAGE", "system")
+            if args.system == "no-op" and args.seed is not None:
+                fail("E_USAGE", "seed")
+        else:
+            args.execute_blocks = 5 if args.execute_blocks is None else args.execute_blocks
+            args.workers = 4 if args.workers is None else args.workers
+            if not 1 <= args.execute_blocks <= 5 or not 1 <= args.workers <= 32:
+                fail("E_USAGE", "planner")
+        if args.system != "no-op":
+            args.seed = 42 if args.seed is None else args.seed
+            if not 0 <= args.seed < 2**24:
+                fail("E_USAGE", "seed")
+        if not args.label and (
+            args.n != total
+            or args.cem is not None
+            or args.execute_blocks not in (None, 5)
+            or args.seed not in (None, 42)
+            or args.workers not in (None, 4)
+        ):
+            fail("E_USAGE", "label")
+    return args
 
 
-def cmd_eval(args) -> None:
-    from jepa_pusht.evaluate import ConstantPolicy, StudentPolicy, evaluate, teacher_policy
-
-    data = _data(args)
-    tasks = TASKS[args.tasks](data, args.n)
-    settings: dict = {}
-    if args.system == "teacher":
-        policy = teacher_policy(args.work / "teacher", data, seed=args.seed)
-    elif args.system == "no-op":
-        policy = ConstantPolicy()
-    else:
-        file = load(MODELS / f"{args.system}.jepa")
-        cem = CemConfig(*args.cem) if args.cem else file.header.cem
-        policy = StudentPolicy(
-            file, tasks, cem=cem, execute_blocks=args.execute_blocks, seed=args.seed,
-            workers=args.workers,
-        )  # fmt: skip
-        settings = {"model_sha256": sha256_bytes(file.raw), "cem": vars(cem),
-                    "execute_blocks": args.execute_blocks, "seed": args.seed}  # fmt: skip
-    report = evaluate(policy, data, tasks)
-    print({k: v for k, v in report.items() if k != "outcomes"})
-    write_json(
-        _result_path(args.system, args.tasks, args.label),
-        {"system": args.system, **settings, **report, "manifest": manifest()},
-    )
-
-
-def cmd_gate(args) -> None:
-    """Fail unless a model clears its size and success thresholds and matches its record."""
-    gate = json.loads((MODELS / "gate.json").read_text())
-    name = gate["model"]
-    raw = (MODELS / f"{name}.jepa").read_bytes()
-    result = json.loads(_result_path(name, gate["tasks"], "").read_text())
-    checks = {
-        "file hash matches registry": sha256_bytes(raw)
-        == json.loads((MODELS / f"{name}.json").read_text())["sha256"],
-        "result was measured on this file": result["model_sha256"] == sha256_bytes(raw),
-        f"size <= {gate['max_bytes']} bytes": len(raw) <= gate["max_bytes"],
-        f"evaluated on >= {gate['min_n']} tasks": result["n"] >= gate["min_n"],
-        f"Wilson lower bound >= {gate['min_wilson_low']}": result["wilson_95"][0]
-        >= gate["min_wilson_low"],
-    }
-    for text, ok in checks.items():
-        print(f"{'PASS' if ok else 'FAIL'}  {text}")
-    if not all(checks.values()):
-        raise SystemExit(1)
-
-
-def cmd_report(args) -> None:
-    from jepa_pusht.report import update_readme
-
-    update_readme(check=args.check)
-
-
-def cmd_demo(args) -> None:
-    """Copy a model and the N random held-out test tasks into the browser demo."""
-    data = _data(args)
-    tasks = TASKS["test"](data, None)
-    picks = np.random.default_rng(0).permutation(len(tasks))[: args.n]
-    rows = []
-    for episode, start in zip(tasks.episode[picks], tasks.start[picks]):
-        at = data.offset[episode] + start
-        rows.append(
-            {
-                "id": int(episode) * 1000 + int(start),
-                "start": data.state[at].astype(float).tolist(),
-                "goal": data.state[at + GOAL_OFFSET].astype(float).tolist(),
-            }
-        )
-    web = REPO / "web"
-    (web / "model.jepa").write_bytes((MODELS / f"{args.name}.jepa").read_bytes())
-    (web / "tasks.json").write_text("[\n" + ",\n".join(map(json.dumps, rows)) + "\n]\n")
-
-
-def cmd_fixture(args) -> None:
-    """Write the random-weight fixture and the golden plans every runtime must reproduce."""
+def configure_cpu(threads: int) -> None:
     import torch
 
-    from jepa_pusht.export import export_student
-    from jepa_pusht.integer import IntegerModel
-    from jepa_pusht.native import NativeSim
-    from jepa_pusht.student import Student, StudentConfig
-
-    torch.manual_seed(0)
-    rng = np.random.default_rng(0)
-    student = Student(StudentConfig(32, (8, 16, 16, 16), 32, 16))
-    torch.nn.init.normal_(student.pred[2].weight, std=0.1)
-    images = rng.integers(0, 256, (16, 64, 64, 3), dtype=np.uint8)
-    file = export_student(
-        student, bits=8, images=images, blocks=rng.normal(size=(16, 5, 10)).astype(np.float32),
-        action_mean=np.zeros(2), action_std=np.full(2, 0.2), cem=CemConfig(64, 8, 4), smoke=True,
-    )  # fmt: skip
-    out = REPO / "fixtures"
-    out.mkdir(exist_ok=True)
-    (out / "random.jepa").write_bytes(file.raw)
-
-    tasks = json.loads((REPO / "web" / "tasks.json").read_text())[:3]
-    sim, golden = NativeSim(), []
-    for path in ("fixtures/random.jepa", "web/model.jepa"):
-        reference = IntegerModel(load(REPO / path))
-        cases = []
-        for seed, task in enumerate(tasks):
-            obs, goal = (sim.render(np.array(task[k]), 64) for k in ("start", "goal"))
-            digest = reference.plan(obs, goal, seed).hash
-            cases.append(
-                {"start": task["start"], "goal": task["goal"], "seed": seed, "plan_sha256": digest}
-            )
-        golden.append({"model": path, "cases": cases})
-    write_json(out / "golden.json", golden)
+    torch.set_num_threads(threads)
+    if torch.get_num_interop_threads() != 1:
+        torch.set_num_interop_threads(1)
+    torch.use_deterministic_algorithms(True)
 
 
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="jepa-pusht", description=__doc__.splitlines()[0])
-    parser.add_argument("--work", type=Path, default=REPO / "work", help="large-artifact directory")
-    sub = parser.add_subparsers(required=True)
+def inputs(args: argparse.Namespace, stage: Stage) -> list[Ref]:
+    from jepa_pusht import teacher
+    from jepa_pusht.data import SOURCES, ExpertData, download
 
-    def stage(name: str, run, **kwargs):
-        p = sub.add_parser(name, help=(run.__doc__ or "").strip() or None, **kwargs)
-        p.set_defaults(run=run)
-        return p
+    expert = resolve_output(stage.work, "expert")
+    model = resolve_output(stage.work, "teacher")
+    pins = [*SOURCES, *teacher.FILES]
+    if args.command == "data":
+        stage.begin({"pins": pins}, [], describe_host("integer", 1, 1))
+        download(expert)
+        teacher.download_teacher(model)
+        teacher.verify_teacher(model)
+        return [*pins, *ExpertData(expert).verify_records(stage.work, create=True)]
 
-    stage("data", cmd_data)
-    p = stage("label", cmd_label)
-    p.add_argument("--shards", type=int)
-    p = stage("train", cmd_train)
-    p.add_argument("config", type=Path)
-    p.add_argument("--shards", type=int)
-    p = stage("export", cmd_export)
-    p.add_argument("name")
-    p.add_argument("--cem", type=int, nargs=3, default=(300, 30, 30), metavar=("N", "K", "ITERS"))
-    p = stage("eval", cmd_eval)
-    p.add_argument("system", help="a model name, 'teacher' or 'no-op'")
-    p.add_argument("--tasks", choices=TASKS, default="official")
-    p.add_argument("--n", type=int)
-    p.add_argument("--cem", type=int, nargs="+", help="samples elites iters [init_std]")
-    p.add_argument("--execute-blocks", type=int, default=5)
-    p.add_argument("--seed", type=int, default=42)
-    p.add_argument("--workers", type=int, default=4)
-    p.add_argument("--label", default="", help="suffix for the result file")
-    stage("gate", cmd_gate)
-    p = stage("report", cmd_report)
-    p.add_argument("--check", action="store_true", help="fail if the README is out of date")
-    stage("fixture", cmd_fixture)
-    p = stage("demo", cmd_demo)
-    p.add_argument("name")
-    p.add_argument("--n", type=int, default=50)
+    from jepa_pusht import labels
 
-    args = parser.parse_args(argv)
-    args.run(args)
+    data = ExpertData(expert)
+    records = data.verify_records(stage.work)
+    count = args.shards or len(labels.plan_shards(data))
+    threads = min(12, os.cpu_count() or 1)
+    configure_cpu(threads)
+    out = resolve_output(stage.work, "labels")
+    stage.begin(
+        {**labels.settings(), "shards": count, "render_workers": 1},
+        [*pins, records[0]],
+        describe_host("bf16", threads, 1),
+    )
+    labels.build_labels(data, model, out, max_shards=count)
+    return [
+        ref(out / f"shard-{i:03d}.json", f"work/labels/shard-{i:03d}.json") for i in range(count)
+    ]
+
+
+def dispatch(args: argparse.Namespace, stage: Stage) -> list[Ref]:
+    if args.command in ("data", "label"):
+        return inputs(args, stage)
+    if args.command == "train":
+        from jepa_pusht.train import run_stage
+    elif args.command == "export":
+        from jepa_pusht.export import run_stage
+    elif args.command == "eval":
+        from jepa_pusht.evaluate import run_stage
+    elif args.command in ("fixture", "demo"):
+        from jepa_pusht.bundle import run_stage
+    elif args.command == "gate":
+        from jepa_pusht.gate import run_stage
+    else:
+        from jepa_pusht.report import run_stage
+    return run_stage(args, stage)
+
+
+def work_directory(root: Path, work: Path | None) -> Path:
+    path = work if work is not None else root / "work"
+    if path.is_symlink() or (path.exists() and not path.is_dir()):
+        fail("E_CONFIG", "work")
+    path = path.resolve()
+    if root.is_relative_to(path) or any(
+        path.is_relative_to(root / key)
+        for key in ("python", "rust", "results", "models", "web", ".git", "fixtures")
+    ):
+        fail("E_CONFIG", "work")
+    return path
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    name = next((s for s in argv if s in STAGES), "build")
+    stage = None
+    try:
+        args = parse_args(argv)
+        name = args.command
+    except SystemExit as exc:
+        return int(exc.code or 0)
+    except (Exception, KeyboardInterrupt) as exc:
+        error = classify(exc)
+        send(sys.stderr, error.record(name))
+        return error.status
+    with protocol_streams() as (out, err):
+        try:
+            root = resolve_root(Path.cwd())
+            stage = Stage(root, work_directory(root, args.work), name, err)
+            with stage.active():
+                send(out, stage.finish(dispatch(args, stage)))
+            return 0
+        except (Exception, KeyboardInterrupt) as exc:
+            error = classify(exc)
+            send(err, error.record(name, stage.run_id if stage else None))
+            return error.status
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
