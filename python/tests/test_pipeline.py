@@ -1,4 +1,5 @@
 import io
+import itertools
 import json
 import os
 import subprocess
@@ -141,6 +142,23 @@ def test_streams(capfd, tmp_path, monkeypatch, failure, code, status):
         assert len(list(tmp_path.rglob("manifest.json"))) == 1
 
 
+def test_clock_skew_and_redaction(tmp_path, monkeypatch):
+    from jepa_pusht import pipeline
+
+    clock = iter(["2026-04-04T00:00:00Z", "2026-04-03T00:00:00Z", "2026-04-02T00:00:00Z"])
+    monkeypatch.setattr(pipeline, "utc_now", lambda: next(clock))
+    out = io.StringIO()
+    stage = Stage(tmp_path, tmp_path, "gate", out)
+    for msg in ("access_token=marker", "Bearer marker", "report\nmarker"):
+        stage.emit("progress", msg, unit="check", index=stage.seq + 1, count=3)
+    records = [json.loads(line) for line in out.getvalue().splitlines()]
+    assert all(r["message"] == "detail omitted" for r in records)
+    for a, b in itertools.pairwise(records):
+        assert a["at"] > b["at"]
+        assert 0 <= a["elapsed_ms"] <= b["elapsed_ms"]
+        assert b["seq"] == a["seq"] + 1
+
+
 def test_identity_and_strict_readers(tmp_path):
     raw = p.encode({"schema": 1, "kind": "test", "value": 2})
     assert raw == b'{"kind":"test","schema":1,"value":2}\n'
@@ -207,6 +225,32 @@ def test_atomic_files_directories_and_aliases(tmp_path, monkeypatch):
             p.resolve_output(tmp_path, bad)
     with pytest.raises(e.Invalid, match="E_CONFIG"):
         cli.work_directory(tmp_path, tmp_path / "python" / "abc")
+
+
+def test_interrupted_sync_and_lock_recovery(tmp_path, monkeypatch):
+    dest = tmp_path / "receipt.json"
+    dest.write_bytes(b"old")
+    with monkeypatch.context() as mp:
+        mp.setattr(p.os, "fsync", Mock(side_effect=OSError("disk full")))
+        with pytest.raises(OSError, match="disk full"):
+            p.write_bytes(dest, b"new")
+    assert dest.read_bytes() == b"old"
+    with monkeypatch.context() as mp:
+        mp.setattr(p, "sync_dir", Mock(side_effect=OSError("directory sync")))
+        with pytest.raises(OSError, match="directory sync"):
+            p.write_bytes(dest, b"new")
+    assert dest.read_bytes() == b"new"
+    with monkeypatch.context() as mp:
+        mp.setattr(Path, "unlink", Mock(side_effect=OSError("cleanup")))
+        with pytest.raises(RuntimeError, match="primary"), p.reservation(dest):
+            raise RuntimeError("primary")
+    with pytest.raises(e.ExecutionError, match="E_BUSY"):
+        p.write_bytes(dest, b"must not replace")
+    lock = tmp_path / ".receipt.json.lock"
+    assert lock.read_text().strip() == str(os.getpid())
+    lock.unlink()
+    p.write_bytes(dest, b"new", replace=False)
+    assert list(tmp_path.iterdir()) == [dest]
 
 
 def test_acquisition_cache_and_retries(tmp_path, monkeypatch):

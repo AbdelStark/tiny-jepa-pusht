@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from collections.abc import Iterator
@@ -121,8 +122,8 @@ class Stage:
         code: str | None = None,
     ) -> None:
         # Only static, caller-selected status text and aggregate counts belong here.
-        safe = message.encode()[:512].decode(errors="ignore")
-        if any(c in safe for c in "/\\?@") or "://" in safe:
+        safe = message.encode(errors="replace")[:512].decode(errors="ignore")
+        if re.search(r"[^\w .,+-]|\b(?:bearer|password|token|authorization)\b", safe, re.I):
             safe = "detail omitted"
         send(
             self.stream,
