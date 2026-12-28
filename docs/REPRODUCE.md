@@ -385,10 +385,43 @@ the exact version or digest. Do not ship the input weights, raw data or
 private checkpoints. Q1 and Q2 in [the delivery RFC](rfcs/RFC-0012-delivery.md#open-questions)
 remain release conditions until reviewed.
 
-Use a protected, immutable version tag only after review. Rehearse the
-read-only workflow before manual publication. Download the final archives
-into an empty directory, verify the checksums and replay the installed
-fixture before approving the separate static deployment. Publish only verified
-archive contents. If rollback is necessary restore the complete previous
-verified site. When no earlier release exists, withdraw the page and post a
-redacted advisory. Keep the affected tag and evidence for investigation.
+### Release checklist
+
+1. Confirm the full [measurement sequence](#measurement-order), gate, table,
+   figure and card in a clean clone with no private data. Preserve producer
+   history and record the freeze commit. Never select a new candidate from
+   a test result. Complete review of changed evidence and vectors.
+2. In a clean build directory update the version in `python/pyproject.toml`,
+   `python/jepa_pusht/__init__.py`, `rust/Cargo.toml`, `CITATION.cff` and both
+   package locks. Add the matching version heading and release notes to
+   `CHANGELOG.md`. Review a lock diff restricted to the two local package
+   entries. Commit this revision before rebuilding the runtime receipt.
+3. Rebuild with `make setup native wasm`. Check the original and new
+   vectors, update the inventory for the exact distributed bytes including
+   the crate lock, and record Q2. Regenerate the bundle from the same
+   measured graph. Withhold distribution if any required review is missing.
+   Commit the checked module and bundle together.
+4. Collect [paired timings](#timing) on the final build and submit the
+   complete records for Q1. In a local version-only rehearsal the native
+   library hash changed while all tested plan fields and the module bytes
+   stayed equal. Do not copy timing approval across a version change.
+5. Provision a trusted, isolated release runner matching the timing host.
+   Restrict creation, deletion and updates of `v1.*` tags. Require independent
+   approval for the verification, publication and deployment environments.
+   Check the [verification workflow](../.github/workflows/release.yml) has
+   read-only source access and grants publication only to its final job.
+6. Run `make release-check` on the reviewed release commit. With a protected
+   tag pointing to that commit on main history, rehearse verification with
+   `publish` disabled. Compare the manifest against the review and keep the
+   digest of `SHA256SUMS` separately. For manual publication verify the new
+   job's digest before approving its write step. Never move or reuse a tag.
+7. Download to an empty directory. Verify the separately recorded digest,
+   check each listed file, replay the installed smoke vector and check the
+   model, module and task hashes. Retain the whole site and its checksum
+   reference. Record the release URL and rollback location before closure.
+8. The [site workflow](../.github/workflows/pages.yml) runs separately.
+   Select `deploy` with the reviewed tag and its checksum digest. To roll
+   back, select `restore` on the previous verified tag with its own digest.
+   Confirm the full directory and six-task replay. Without a verified prior
+   release select `withdraw` on main and confirm a noninteractive page.
+   Preserve the affected tag and evidence and follow [private reporting](../SECURITY.md#private-reporting).

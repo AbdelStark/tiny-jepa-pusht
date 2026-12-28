@@ -38,7 +38,8 @@ remain conjunctive.
   candidate may still lack official and test outcomes.
 - A measured candidate must pass the [six checks](../rfcs/RFC-0011-release-evidence.md#promotion)
   on the same frozen bytes. A negative decision remains reviewable.
-- `make release-check` also needs the reviewed distribution inventory,
+- The [release checklist](../REPRODUCE.md#release-checklist) covers version changes,
+  host review, publication and restoration. `make release-check` also needs the reviewed distribution inventory,
   qualifying timed runs, release version, signed-off site status and
   regenerated reports. A local archive or fixture pass grants no permission
   to tag, publish or deploy.
