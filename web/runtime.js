@@ -1,122 +1,256 @@
-// Typed wrapper over the WASM exports. Works in browsers, workers and Node.
+// Single-owner WASM binding for workers and headless replay.
+export function problem(code) {
+  return Object.assign(new Error(code), { code });
+}
+
+const requireInput = (ok) => { if (!ok) throw problem("E_INPUT"); };
+const uint = (n, limit) => Number.isInteger(n) && n >= 0 && n < limit;
+const IMAGE = 64 * 64 * 3;
+
+function bytes(value) {
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  requireInput(ArrayBuffer.isView(value) && value.buffer instanceof ArrayBuffer);
+  return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+}
+
+export function vector(value, n) {
+  requireInput((Array.isArray(value) || value instanceof Float64Array) && value.length === n);
+  for (let i = 0; i < n; ++i) requireInput(Number.isFinite(value[i]));
+  return value;
+}
+
+function budget(tuple, min) {
+  requireInput(Array.isArray(tuple) && tuple.length === 4);
+  const [s, k, i, std] = tuple;
+  requireInput([s, k, i, std].every(Number.isInteger));
+  if (s === 0 && k === 0 && i === 0 && std === 0) return;
+  requireInput(k >= 2 && k <= s && s <= 1024 && i >= 0 && i <= 64 &&
+               s * i <= 16384 && std >= min && std <= 65535);
+}
 
 export class Runtime {
-  static async load(wasmBytes, modelBytes) {
-    const { instance } = await WebAssembly.instantiate(wasmBytes, {});
-    return new Runtime(instance.exports, new Uint8Array(modelBytes));
-  }
+  #api;
+  #model = 0;
+  #allocations = new Map();
+  #sims = new Set();
+  #p = {};
+  #closed = false;
+  #active = false;
 
-  constructor(api, modelBytes) {
-    this.api = api;
-    const at = api.jepa_alloc(modelBytes.length);
-    new Uint8Array(api.memory.buffer, at, modelBytes.length).set(modelBytes);
-    this.model = api.jepa_open(at, modelBytes.length);
-    api.jepa_dealloc(at, modelBytes.length);
-    if (!this.model) throw new Error(this.lastError());
-
-    const [size, latent, span, horizon, samples, elites, iters, , , smoke, proposal, bytes] =
-      Array.from({ length: 12 }, (_, i) => api.jepa_info(this.model, i));
-    this.info = { size, latent, span, horizon, samples, elites, iters, smoke: !!smoke, proposal: !!proposal, bytes };
-
-    const steps = span * horizon;
-    const image = size * size * 3;
-    this.buffers = {};
-    for (const [name, length] of Object.entries({
-      obs: image, goal: image, actions: steps * 2, env: steps * 4, imagined: (horizon + 1) * latent * 2,
-      goalZ: latent * 2, z: latent * 2, hash: 64, cost: 8, state: 56, target: 56,
-    })) {
-      this.buffers[name] = api.jepa_alloc(length);
+  static async load(wasm, model) {
+    const input = bytes(model);
+    if (input.length > 2 ** 21) throw problem("E_LIMIT");
+    try {
+      const { instance } = await WebAssembly.instantiate(bytes(wasm), {});
+      return new Runtime(instance.exports, input);
+    } catch (error) {
+      if (error.code?.startsWith("E_")) throw error;
+      throw problem("E_DEPENDENCY");
     }
   }
 
-  lastError() {
-    const at = this.api.jepa_alloc(256);
-    const n = Math.min(256, this.api.jepa_last_error(at, 256));
-    const text = new TextDecoder().decode(new Uint8Array(this.api.memory.buffer, at, n));
-    this.api.jepa_dealloc(at, 256);
-    return text;
+  constructor(api, model) {
+    this.#api = api;
+    const raw = bytes(model);
+    if (!raw.length) throw problem("E_FORMAT");
+    if (raw.length > 2 ** 21) throw problem("E_LIMIT");
+    try {
+      const b = this.#p;
+      b.error = this.#allocate(256);
+      const at = this.#allocate(raw.length);
+      new Uint8Array(api.memory.buffer, at, raw.length).set(raw);
+      this.#model = api.jepa_open(at, raw.length);
+      if (!this.#model) this.#failure();
+      this.#free(at);
+
+      const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+      const u16 = (offset) => view.getUint16(offset, true);
+      const fields = [u16(48), u16(50), u16(52) * u16(54), u16(56), u16(58), u16(60),
+                      u16(62), u16(74), u16(76), (u16(6) >> 2) & 1, (u16(6) >> 1) & 1, raw.length];
+      if (fields.some((value, i) => api.jepa_info(this.#model, i) !== value)) {
+        throw problem("E_INTEGRITY");
+      }
+      const [size, latent, span, horizon, samples, elites, iters, initStd, minStd, smoke, proposal] = fields;
+      this.info = Object.freeze({ size, latent, span, horizon, samples, elites, iters, initStd, minStd,
+                                  smoke: !!smoke, proposal: !!proposal, bytes: raw.length });
+      for (const [name, length] of Object.entries({
+        obs: IMAGE, goal: IMAGE, actions: 100, env: 200, imagined: 12 * latent,
+        goalZ: latent * 2, z: latent * 2, hash: 64, cost: 8, state: 56, target: 56,
+      })) b[name] = this.#allocate(length);
+      Object.freeze(this);
+    } catch (error) {
+      this.close();
+      throw error;
+    }
   }
 
-  // Memory can grow during a call, so views are created after it and copied out.
-  read(Type, name, length) {
-    return new Type(this.api.memory.buffer, this.buffers[name], length).slice();
+  get memoryBytes() {
+    this.#live();
+    return this.#api.memory.buffer.byteLength;
   }
 
-  write(name, values) {
-    new values.constructor(this.api.memory.buffer, this.buffers[name], values.length).set(values);
+  #allocate(length) {
+    const pointer = this.#api.jepa_alloc(length);
+    if (!pointer) throw problem("E_LIMIT");
+    this.#allocations.set(pointer, length);
+    return pointer;
   }
 
-  /** Plans between two size x size RGB images. `cem` is [samples, elites, iters, initStd]. */
+  #free(at) {
+    this.#api.jepa_dealloc(at, this.#allocations.get(at));
+    this.#allocations.delete(at);
+  }
+
+  #failure() {
+    const at = this.#p.error;
+    const length = Math.min(256, this.#api.jepa_last_error(at, 256));
+    const text = new TextDecoder().decode(new Uint8Array(this.#api.memory.buffer, at, length));
+    throw problem(text.match(/^E_[A-Z_]+/)?.[0] ?? "E_INTERNAL");
+  }
+
+  #live() {
+    if (this.#closed) throw problem("E_CLOSED");
+    if (this.#active) throw problem("E_BUSY");
+  }
+
+  #call(fn) {
+    this.#live();
+    this.#active = true;
+    try {
+      return fn();
+    } catch (error) {
+      if (error instanceof WebAssembly.RuntimeError) {
+        this.#closed = true; // Never re-enter a trapped instance, even to free it.
+        throw problem("E_WORKER");
+      }
+      throw error;
+    } finally {
+      this.#active = false;
+    }
+  }
+
+  // Never retain views across calls. A growing memory detaches every old buffer.
+  #read(Type, at) {
+    const length = this.#allocations.get(at) / Type.BYTES_PER_ELEMENT;
+    return new Type(this.#api.memory.buffer, at, length).slice();
+  }
+
+  #image(at, image) {
+    requireInput(image instanceof Uint8Array && image.constructor === Uint8Array && image.length === IMAGE &&
+                 image.buffer instanceof ArrayBuffer);
+    new Uint8Array(this.#api.memory.buffer, at, IMAGE).set(image);
+  }
+
+  #state(at, state) {
+    const values = vector(state, 7);
+    new Float64Array(this.#api.memory.buffer, at, 7).set(values);
+  }
+
   plan(obs, goal, seed, cem = [0, 0, 0, 0]) {
-    const { latent, span, horizon } = this.info;
-    const b = this.buffers;
-    this.write("obs", obs);
-    this.write("goal", goal);
-    const status = this.api.jepa_plan(
-      this.model, b.obs, b.goal, BigInt.asUintN(64, BigInt(seed)), ...cem,
-      b.actions, b.env, b.imagined, b.goalZ, b.hash, b.cost,
-    );
-    if (status !== 0) throw new Error(this.lastError());
-    const env = Array.from(this.read(Int32Array, "env", span * horizon), (q) => q / 65536);
-    return {
-      actions: this.read(Int16Array, "actions", span * horizon),
-      env: Array.from({ length: env.length / 2 }, (_, i) => [env[2 * i], env[2 * i + 1]]),
-      imagined: this.read(Int16Array, "imagined", (horizon + 1) * latent),
-      goalZ: this.read(Int16Array, "goalZ", latent),
-      hash: new TextDecoder().decode(this.read(Uint8Array, "hash", 64)),
-      cost: Number(this.read(BigInt64Array, "cost", 1)[0]),
-    };
+    return this.#call(() => {
+      requireInput(typeof seed === "bigint" && seed >= 0n && seed < 2n ** 64n);
+      budget(cem, this.info.minStd);
+      const b = this.#p;
+      this.#image(b.obs, obs);
+      this.#image(b.goal, goal);
+      if (this.#api.jepa_plan(this.#model, b.obs, b.goal, seed, ...cem,
+          b.actions, b.env, b.imagined, b.goalZ, b.hash, b.cost) !== 0) this.#failure();
+      const env = this.#read(Int32Array, b.env);
+      return {
+        actions: this.#read(Int16Array, b.actions),
+        env: Array.from({ length: 25 }, (_, i) => [env[2 * i] / 65536, env[2 * i + 1] / 65536]),
+        imagined: this.#read(Int16Array, b.imagined),
+        goalZ: this.#read(Int16Array, b.goalZ),
+        hash: new TextDecoder().decode(this.#read(Uint8Array, b.hash)),
+        cost: Number(this.#read(BigInt64Array, b.cost)[0]),
+      };
+    });
   }
 
   encode(image) {
-    this.write("obs", image);
-    if (this.api.jepa_encode(this.model, this.buffers.obs, this.buffers.z) !== 0) throw new Error(this.lastError());
-    return this.read(Int16Array, "z", this.info.latent);
+    return this.#call(() => {
+      const b = this.#p;
+      this.#image(b.obs, image);
+      if (this.#api.jepa_encode(this.#model, b.obs, b.z) !== 0) this.#failure();
+      return this.#read(Int16Array, b.z);
+    });
   }
 
   render(state) {
-    const { size } = this.info;
-    this.write("state", Float64Array.from(state));
-    this.api.sim_render(this.buffers.state, size, this.buffers.obs);
-    return this.read(Uint8Array, "obs", size * size * 3);
+    return this.#call(() => {
+      this.#state(this.#p.state, state);
+      this.#api.sim_render(this.#p.state, 64, this.#p.obs);
+      return this.#read(Uint8Array, this.#p.obs);
+    });
   }
 
   reached(state, goal) {
-    this.write("state", Float64Array.from(state));
-    this.write("target", Float64Array.from(goal));
-    return this.api.sim_success(this.buffers.state, this.buffers.target) === 1;
+    return this.#call(() => {
+      this.#state(this.#p.state, state);
+      this.#state(this.#p.target, goal);
+      return this.#api.sim_success(this.#p.state, this.#p.target) === 1;
+    });
   }
 
   simulator() {
-    const sim = this.api.sim_new();
-    return {
-      set: (state) => {
-        this.write("state", Float64Array.from(state));
-        this.api.sim_set_state(sim, this.buffers.state);
-      },
-      get: () => {
-        this.api.sim_get_state(sim, this.buffers.state);
-        return Array.from(this.read(Float64Array, "state", 7));
-      },
-      step: ([x, y]) => this.api.sim_step(sim, x, y),
+    const handle = this.#call(() => this.#api.sim_new());
+    if (!handle) throw problem("E_LIMIT");
+    const use = (fn) => {
+      if (!this.#sims.has(sim)) throw problem("E_CLOSED");
+      return this.#call(fn);
     };
+    const sim = Object.freeze({
+      set: (state) => use(() => {
+        this.#state(this.#p.state, state);
+        this.#api.sim_set_state(handle, this.#p.state);
+      }),
+      get: () => use(() => {
+        this.#api.sim_get_state(handle, this.#p.state);
+        return Array.from(this.#read(Float64Array, this.#p.state));
+      }),
+      step: (action) => use(() => {
+        const [x, y] = vector(action, 2);
+        this.#api.sim_step(handle, x, y);
+      }),
+      close: () => {
+        if (!this.#closed && this.#sims.has(sim)) {
+          this.#call(() => this.#api.sim_free(handle));
+          this.#sims.delete(sim);
+        }
+      },
+    });
+    this.#sims.add(sim);
+    return sim;
+  }
+
+  close() {
+    if (this.#closed) return;
+    this.#live();
+    for (const sim of this.#sims) sim.close();
+    if (this.#model) this.#api.jepa_close(this.#model);
+    for (const pointer of this.#allocations.keys()) this.#free(pointer);
+    this.#closed = true;
   }
 }
 
-/** Seed used by the Python evaluator for the same task and replan index. */
-export const planSeed = (task, replan) => (42n << 40n) ^ (BigInt(task) << 8n) ^ BigInt(replan);
+export function planSeed(task, replan) {
+  requireInput(uint(task, 2 ** 32) && uint(replan, 256));
+  return (42n << 40n) ^ (BigInt(task) << 8n) ^ BigInt(replan);
+}
 
-export const latentDistance = (a, b, at = 0) => {
+export function latentDistance(a, b, at = 0) {
+  requireInput(a instanceof Int16Array && b instanceof Int16Array &&
+               uint(at, a.length) && b.length > 0 && at + b.length <= a.length);
   let total = 0;
   for (let i = 0; i < b.length; i += 1) total += (a[at + i] - b[i]) ** 2;
   return Math.sqrt(total);
-};
+}
 
-/** Official protocol: 50 steps, replanning every 25. Returns whether the goal was reached. */
+/** Local diagnostic only. The first frame precedes the settling step. */
 export function runTask(rt, sim, task, budget = 50) {
+  requireInput(Number.isInteger(budget) && budget > 0 && budget <= 50);
   sim.set(task.start);
   const goal = rt.render(task.goal);
-  // The first observation is the recorded start frame, before the settling physics step.
   let frame = rt.render(task.start);
   const hashes = [];
   for (let step = 0, replan = 0; step < budget; replan += 1) {
@@ -128,7 +262,7 @@ export function runTask(rt, sim, task, budget = 50) {
       if (rt.reached(sim.get(), task.goal)) return { success: true, steps: step, hashes };
       if (step >= budget) break;
     }
-    frame = rt.render(sim.get());
+    if (step < budget) frame = rt.render(sim.get());
   }
   return { success: false, steps: budget, hashes };
 }
