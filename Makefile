@@ -24,7 +24,7 @@ native: ## Build the native planner (cdylib and CLI)
 
 wasm: ## Build the browser runtime into web/
 	cd rust && RUSTFLAGS="-C target-feature=+simd128" cargo build --release --locked --lib --target wasm32-unknown-unknown
-	install -m 644 $(WASM) web/jepa_pusht.wasm
+	$(RUN) python checks/web_bundle.py --module ../$(WASM)
 
 lint: ## Ruff, rustfmt and clippy
 	$(RUN) ruff check .
@@ -32,7 +32,7 @@ lint: ## Ruff, rustfmt and clippy
 	cd rust && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
 
 types: ## Strict public signatures and evidence record types
-	$(RUN) mypy --strict --follow-imports=silent jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline,records,data,registry,metrics,evaluate,results,gate,report,fixtures}.py checks/public_api.py
+	$(RUN) mypy --strict --follow-imports=silent jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline,records,data,registry,metrics,evaluate,results,gate,report,fixtures,bundle,distribution}.py checks/public_api.py
 
 abi: native ## Compile, link and execute the public C interface
 	mkdir -p build
@@ -50,6 +50,7 @@ test: test-python test-rust abi ## Unit tests and C ABI checks
 parity: native ## Compare full plan records on all hosts and reject malformed graphs
 	$(RUN) python checks/parity.py
 	node tests/runtime.mjs
+	node tests/session.mjs
 	node tests/parity.mjs
 
 e2e: ## Drive the real page in Chromium (needs Playwright)
@@ -57,6 +58,7 @@ e2e: ## Drive the real page in Chromium (needs Playwright)
 
 evidence: ## Validate present research records, including partial candidates
 	$(RUN) python checks/evidence.py
+	$(RUN) python checks/web_bundle.py
 
 check: lint types test parity evidence ## Offline development checks (release evidence has a separate gate)
 
