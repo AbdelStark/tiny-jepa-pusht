@@ -177,6 +177,48 @@ labels, scaler and projection and use a new run name. Load restricted CPU
 tensors only. Unsupported checkpoints need a fresh run. The two-phase
 release recipe always initializes from seed zero.
 
+## Recorded CPU run
+
+The first verified run used Python 3.12.16 on 64-bit arm64 with 16 logical
+CPUs and 48 GiB of RAM. Both stages used 12 intra-op threads. Run the
+[measurement sequence](#measurement-order) with these source revisions
+and a common private work directory. The numbers below are observations
+on this host, including concurrent development work. They are unsuitable
+for judging inference latency.
+
+| Stage | Source and receipt | Elapsed seconds | Peak resident bytes |
+| --- | --- | ---: | ---: |
+| Label first shard | [d0369cc](https://github.com/AbdelStark/tiny-jepa-pusht/commit/d0369cceca6b43a786724461128082e13df73ea6), [shard zero](../results/runs/5ca7b093a51ff1411cb054f1764382b18371520c963193e5c7890c7cd9adc139/shard-000.json) | 195.28 | 1,149,222,912 |
+| Resume through shard 36 | [Label manifest](../results/runs/5ca7b093a51ff1411cb054f1764382b18371520c963193e5c7890c7cd9adc139/manifest.json) | 5,205.46 | 1,262,190,592 |
+| Verify the complete prefix again | [Label settings](../results/runs/5ca7b093a51ff1411cb054f1764382b18371520c963193e5c7890c7cd9adc139/settings.json) | 3.32 | 574,406,656 |
+| Train and quantize | [c6ed428](https://github.com/AbdelStark/tiny-jepa-pusht/commit/c6ed4289c4e9426f4e4a3e9bd6ac3c5f1a572f00), [training manifest](../results/runs/8b81df9f3e9bc03dab036d9e4b77bb959afd313a9d20d6b2246711ff27ace3ca/manifest.json) | 658.55 | 4,693,131,264 |
+
+Times and peak RSS come from `/usr/bin/time -l` around each frozen CLI
+invocation. Run `make labels SHARDS=1` twice before `make labels SHARDS=36`
+to reproduce the restart. The 36 uncompressed archives used 2,925,190,744
+bytes. One renderer and one teacher consumer produced 216,028 training
+frames and 14,517 development frames, yielding 172,428 and 12,037 windows.
+The split excluded all test demonstrations. Flipping one byte in a copy
+of shard zero failed integrity verification. The restored archive passed.
+
+The [resolved recipe](../results/runs/8b81df9f3e9bc03dab036d9e4b77bb959afd313a9d20d6b2246711ff27ace3ca/settings.json)
+has seed 0. Its [35 intervals](../results/runs/8b81df9f3e9bc03dab036d9e4b77bb959afd313a9d20d6b2246711ff27ace3ca/metrics.jsonl)
+end at float update 16,000 and quantization-aware update 1,500. The saved
+96-axis projection explained 0.9920303646203928 of the training variance.
+Replaying the final checkpoint on the 1,505 development starts with that
+projection produced the following normalized losses.
+
+| Encoder | Dynamics 1 | Dynamics 3 | Dynamics 5 | Copy 5 | Proposal |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.173674 | 0.219426 | 0.359882 | 0.516289 | 1.343871 | 0.704290 |
+
+For all six metrics and the window count, the unrounded replay difference
+was zero. Substituting the float checkpoint for the quantized one failed
+integrity validation. `make evidence` checks these receipts and the
+per-shard identities offline. To repeat checkpoint replay, supply the
+private arrays, projection and model files from a matching run. A loss
+on development windows does not measure success at controlling the block.
+
 ## Reading measurements
 
 Training logs every 500 steps and validates every 2,000 and at phase ends.
