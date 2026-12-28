@@ -74,9 +74,9 @@ def table(decision: Decision, rows: Rows) -> str:
     lines.extend(
         [
             "",
-            f"[Student SHA-256 `{dev['model_sha256']}`](models/{MODEL}.json)  ",
-            f"[Native SHA-256 `{dev['runtime_sha256']}`](results/dev/{MODEL}.json)  ",
-            f"[Teacher SHA-256 `{teacher['model_sha256']}`](results/official/teacher.json)",
+            f"- [Student SHA-256 `{dev['model_sha256']}`](models/{MODEL}.json)",
+            f"- [Native SHA-256 `{dev['runtime_sha256']}`](results/dev/{MODEL}.json)",
+            f"- [Teacher SHA-256 `{teacher['model_sha256']}`](results/official/teacher.json)",
             "",
             "The student file and teacher checkpoint use different formats. The native size excludes the host. "
             "Teacher solve batches vary in size. Student timings measure individual plans.",

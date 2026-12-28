@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from checks.candidate import CARD, DECISION, retain
 from jepa_pusht.distribution import cleared
 from jepa_pusht.gate import verified_evidence
 from jepa_pusht.provenance import read_json, resolve_output, resolve_root
@@ -15,6 +16,7 @@ def check(root: Path) -> str:
     bundle = resolve_output(root, "web/bundle.json")
     released = bundle.exists() and read_json(bundle).get("status") == "released"
     approved = cleared(root)
+    reported = any(resolve_output(root, name).exists() for name in (SVG, CARD, DECISION))
     require(not released or approved, "rights", "E_GATE")
     staged = {
         path.relative_to(root).as_posix()
@@ -25,7 +27,7 @@ def check(root: Path) -> str:
         require(
             not staged
             and not released
-            and not (root / SVG).exists()
+            and not reported
             and not any((root / name).exists() for name in (GRAPH, GATE)),
             "partial",
             "E_GATE",
@@ -54,10 +56,12 @@ def check(root: Path) -> str:
         inventory.update([path, f"results/{group}/tasks.json", f"results/{group}/demos.json"])
         seen += 1
     exact(sorted(staged), sorted(inventory), "evidence_files")
-    if seen == len(SELECTIONS) or released or (root / SVG).exists():
+    if seen == len(SELECTIONS) or released or reported:
         decision, _ = verified_evidence(root, promote=released)
-        if released or (root / SVG).exists():
+        if released or reported:
             render(root, check=True)
+        if released or (root / CARD).exists() or (root / DECISION).exists():
+            retain(root, check=True)
         return f"Full measurement set for {MODEL}. Scientific gate passed = {decision['passed']}."
     return f"Validated candidate {MODEL} with {seen} of {len(SELECTIONS)} measurements. Promotion pending."
 

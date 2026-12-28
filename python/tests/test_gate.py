@@ -152,3 +152,18 @@ def test_repeatable_report(corpus, monkeypatch, capfd):
         with pytest.raises(StageError, match="E_GATE"):
             report.update_readme(check=True)
     assert first == [x.read_bytes() for x in (readme, svg)]
+
+
+def test_retained_card_and_decision(corpus):
+    from checks.candidate import CARD, DECISION, freeze, retain
+
+    with pytest.raises(StageError):
+        freeze(corpus)
+    retain(corpus, check=False)
+    retain(corpus, check=True)
+    assert "29/500" in (corpus / CARD).read_text()
+    assert read_json(corpus / DECISION) == check_gate(corpus)
+    with mutate(corpus / CARD) as card:
+        card.write_text("stale")
+        with pytest.raises(StageError):
+            retain(corpus, check=True)

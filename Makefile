@@ -8,7 +8,7 @@ TASKS ?= official
 WASM := rust/target/wasm32-unknown-unknown/release/jepa_pusht.wasm
 
 .PHONY: help setup native wasm lint types abi test test-python test-rust parity e2e evidence check bench \
-        data labels train export eval demo gate report serve
+        data labels train export eval freeze demo gate report serve
 
 help: ## List targets
 	@grep -hE '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
@@ -60,7 +60,7 @@ bench: native ## Time the fixed control and any registered candidate in fresh pr
 	$(RUN) python -m checks.bench
 
 evidence: ## Validate present research records, including partial candidates
-	$(RUN) python checks/evidence.py
+	$(RUN) python -m checks.evidence
 	$(RUN) python checks/web_bundle.py
 
 check: lint types test parity evidence ## Offline development checks (release evidence has a separate gate)
@@ -80,7 +80,10 @@ export: ## Write models/$(MODEL).jepa
 eval: native ## Closed-loop evaluation: MODEL=<name|teacher|no-op> TASKS=<official|dev|test>
 	$(CLI) eval $(MODEL) --tasks $(TASKS)
 
-demo: ## Ship $(MODEL) in the browser demo and refresh the golden plans
+freeze: parity evidence ## Write the policy for the clean measured dev candidate before test
+	$(RUN) python -m checks.candidate freeze
+
+demo: native ## Stage $(MODEL) in the browser demo and refresh the golden plans
 	$(CLI) demo $(MODEL)
 	$(CLI) fixture
 
@@ -89,6 +92,7 @@ gate: ## Release gate from models/gate.json
 
 report: ## Regenerate the README tables and figures from results/
 	$(CLI) report
+	$(RUN) python -m checks.candidate retain
 
 serve: ## Serve the demo on http://localhost:8080
 	python3 -m http.server 8080 --directory web
