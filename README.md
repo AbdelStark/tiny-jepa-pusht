@@ -1,5 +1,9 @@
 # Byte-scale JEPA Push-T world model
 
+[Canonical v1 specification](SPEC.md) · [Verified baseline and replay commands](docs/spec/11-baseline.md#environment)
+
+The original project description below predates the v2 pipeline. Use the linked baseline for current setup and the specification for release requirements.
+
 A compact Joint-Embedding Predictive Architecture (JEPA) student for Push-T, exported to a self-describing `.jepa` file and planned with a **bit-exact integer Cross-Entropy Method (CEM)** in native Rust and in the browser through WebAssembly.
 
 The teacher is the public LeWorldModel checkpoint [`quentinll/lewm-pusht`](https://huggingface.co/quentinll/lewm-pusht) (`weights.pt`, **72,290,721 bytes**). Distillation, quantization-aware training, and the official 50-step Push-T evaluation are implemented here. **Measured distilled success rates are not reported until that GPU run finishes.**
@@ -96,4 +100,4 @@ fixtures/   smoke .jepa weights
 
 ## Next GPU step
 
-Follow [`docs/GPU_RUNBOOK.md`](docs/GPU_RUNBOOK.md) to rerun the teacher baseline and the distillation / QAT Pareto sweep on one GPU, then copy the trained `.jepa` into `web/`.
+The [CPU reproduction guide](docs/REPRODUCE.md) supersedes the earlier GPU runbook. Consult the [release sequence](docs/rfcs/RFC-0011-release-evidence.md#measurement-order) before promoting any model.
