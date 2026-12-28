@@ -51,3 +51,38 @@ full labels, projection and training checkpoints stay in private storage
 with recorded sizes, digests and regeneration instructions. `make evidence`
 verifies the committed chain. `make gate` additionally requires the frozen
 policy and all six measurements. See [measurement order](REPRODUCE.md#measurement-order).
+
+## Validation and conversion
+
+Read at most 2 MiB plus a sentinel. Validate the envelope, checked total
+length and internal digest, then the solver, dimensions and scaler endpoints.
+Inspect every directory field and the exact nonoverlapping payload partition
+before decoding. Bound the latent to 192, each convolution width to 128,
+predictor width to 512, proposal width to 256 and fan-in to 65,536. Reject
+signed weight codes outside [−7,7] or [−127,127]. A reader can accept a
+valid directory permutation. Writers always emit encoder, predictor,
+optional proposal and finally the two `pred.act` fields. Each ordinary
+layer orders `w`, `b`, `mult` and `shift`.
+
+For positive scale ratios use one common shift in 0 through 62 and
+nonzero multipliers below 2²⁴. If nearest-even rounding reaches 2²⁴,
+decrease the shift once and recompute. Biases and each dequantized action
+endpoint must fit signed i32. Test both ±32767 endpoints using widened
+arithmetic. A standard deviation rounding to zero is invalid. The exporter
+raises `E_NUMERIC` before narrowing invalid constants. `make parity` runs
+[negative files](../fixtures/rejections.json) on all three hosts. Expect
+`E_LIMIT` for oversize, `E_INTEGRITY` for digest mismatch and `E_FORMAT`
+for malformed structure and semantics, including re-digested inputs.
+
+## Native calls
+
+The [C header](../rust/include/jepa_pusht.h) and [ownership rules](rfcs/RFC-0007-runtime-interfaces.md#abi)
+are part of the distribution. Supply live aligned non-overlapping outputs,
+two 12,288-byte images and an owned handle from `jepa_open`. Retrieve the
+latent width d through `jepa_info`. For `jepa_plan` reserve 50 signed
+16-bit actions, 50 signed 32-bit Q16 values, `6d` and `d` signed 16-bit
+latent coordinates, 64 hash bytes and one signed 64-bit cost. A four-zero
+budget selects header settings. Check the return code before reading outputs.
+Retrieve `jepa_last_error` on the same thread. Close exactly once after
+outstanding calls finish. Free each module allocation with its original
+length. Run `make abi` to compile and exercise the distributed interface.

@@ -98,7 +98,7 @@ For a mismatched pin, stale shard or interrupted train, preserve the
 failed directory and start with fresh storage. Never edit a receipt to
 fit local bytes. Training runs 16,000 float and 1,500 quantization-aware
 updates. Replay loads the saved projection and final checkpoint and checks
-all last dev metrics on 12,037 windows. Seeds do not guarantee identical
+the last recorded metrics on 1,505 evenly strided starts from 12,037 dev windows. Seeds do not guarantee identical
 float results across different backends or hosts.
 
 Review the new model, calibration, references, metrics and golden diff.
@@ -120,6 +120,16 @@ make eval MODEL=no-op TASKS=test
 make eval MODEL=z96_int8 TASKS=test
 ```
 
+The `pusht-rendered-v1` protocol generates pixels from reconstructed states.
+It can differ from compressed upstream videos. For split construction,
+permute sorted demonstration IDs with PCG64 seed 20260313. Assign 19 to
+test, nine to dev and 157 to train. `make data` records the disjoint split
+with logical SHA-256
+`d8ba86923ee32b8b89592b7170b4014084c0088594f2aa5e970d73a3d9abfeba`.
+The official sample excludes the last eligible global pair for compatibility.
+Dev and test draw from their own full lists and sort selected indices.
+Check the [ordered task digests](spec/11-baseline.md#input-fingerprints).
+
 The defaults are 50 official tasks, 200 dev tasks or 500 test tasks, seed
 42, header solver, five action blocks and four student workers. For a short
 diagnostic use a new label such as `uv run --frozen jepa-pusht eval no-op --tasks dev --n 3 --label trial`
@@ -128,6 +138,79 @@ diagnostics for model selection. An existing canonical result is immutable.
 Use a separate local branch or worktree to reproduce a new experiment.
 Read [protocol and overlap](spec/11-baseline.md#input-fingerprints) before
 interpreting the intervals.
+
+## Logs and recovery
+
+Commands exit 0 on success, 2 on invalid usage, 1 on operation failure or
+130 on handled interruption. Only a successful pipeline operation writes
+a completion record to stdout. Capture the CLI directly to separate machine
+output from the build commands. A real one-shard cache hit emitted these
+two lines on stderr and stdout respectively. Other events are omitted.
+
+```jsonl
+{"schema":1,"kind":"event","run_id":"ccb6b4a0fce5825d55ea581bada7f01d3d64de5da237fed00a5d6fb6e77aa7ad","stage":"label","seq":1,"at":"2026-12-28T09:52:24Z","elapsed_ms":1573.635165579617,"event":"progress","unit":"shard","index":1,"count":1,"code":null,"message":"reused 6691 rows"}
+{"schema":1,"kind":"complete","stage":"label","run_id":"ccb6b4a0fce5825d55ea581bada7f01d3d64de5da237fed00a5d6fb6e77aa7ad","outputs":[{"path":"work/labels/shard-000.json","size":1609,"sha256":"291c3ebfcf3bc5b7843827331f4a3c9de57b4cd9776f89979ec01f0cb42f47cf"}],"elapsed_ms":1574.3071660399437}
+```
+
+Join by `run_id` and increasing `seq`. Monotonic durations are in milliseconds
+except `sec` and `wall_seconds`. The run ID hashes compact sorted-key JSON
+without a final LF over stage, revision, dirty flag, package and Python
+versions, dependency versions, host, lock references, settings reference
+and sorted input references. File digests include every byte. Verify the
+source commit and lock digests, then settings and parent sizes and hashes,
+then the run ID, completion marker and recorded outputs. See the
+[lineage contract](spec/03-data-model.md#lineage).
+
+A lock such as `work/.labels.lock` contains the writer PID. Check it on the
+originating host with `ps -p PID`, including the command and start time.
+If the writer is alive, wait. After confirming abandonment, preserve the
+directory, move the stale lock aside and validate the contiguous receipt
+prefix before resuming on the same revision. A missing receipt gives no
+completion guarantee. Never import legacy filename-only shards. If the
+prefix is damaged, use a fresh `--work` path. Only `data` may replace a
+missing or corrupt cached input, after verifying the new bytes. Labeling
+uses one render process by default and a single ordered teacher consumer.
+
+For a diagnostic warm start, `init_from` names a verified unfused
+`runs/<parent>/float.pt` under private storage. Match the configuration,
+labels, scaler and projection and use a new run name. Load restricted CPU
+tensors only. Unsupported checkpoints need a fresh run. The two-phase
+release recipe always initializes from seed zero.
+
+## Reading measurements
+
+Training logs every 500 steps and validates every 2,000 and at phase ends.
+The interval denominator is `count`. Development MSEs for the encoder,
+steps 1, 3, 5 and the copy baseline divide by common centred target
+variance over the selected six-frame windows. Proposal MSE uses standardized
+actions. Unscheduled validation or a missing proposal is null. Inspect
+`scales.layers` in the model registry. Divide `clipped` by `values` for
+each layer, including `pred.act` and `pred.add`. Investigate unexpected
+clipping against stored peaks and units using training windows. Retain the
+original model and results.
+
+A student duration covers an individual planning call. A teacher duration
+covers a solver batch and has a matching batch size. The zero-action policy
+emits environment zeros and has no solve time. Each set stores `tasks.json`
+and `demos.json` alongside `results/<set>/<system>.json`. From the root,
+check the test numerator against the ordered rows after evaluation.
+
+```python
+from pathlib import Path
+import json
+
+root = Path("results/test")
+row = json.loads((root / "z96_int8.json").read_text())
+pairs = json.loads((root / "tasks.json").read_text())["pairs"]
+assert set(row["outcomes"]) <= {"0", "1"}
+assert len(pairs) == row["n"] == len(row["outcomes"]) == 500
+assert row["successes"] == row["outcomes"].count("1")
+```
+
+Wilson endpoints are fractions on disk and percentages in the generated
+table. Paired discordances count tasks solved by just one system. The
+500 tasks cluster within 19 demos. Intervals and the exact paired test
+describe the recorded tasks and cannot establish independence.
 
 ## Decision and browser bundle
 
@@ -148,7 +231,16 @@ A failed candidate stays ineligible for promotion. Never change the budget,
 threshold or recipe after access to test outcomes. The report writes the
 table, figure, decision and `models/z96_int8.md`. Review them together.
 
-[The bundle receipt](../web/bundle.json) identifies the actual model,
+To review golden changes, first run `make parity` on the old corpus.
+Generate in `python/` with `uv run --frozen jepa-pusht fixture` only after
+the source changes are understood. Compare old and new graph, frame and
+action hashes, preserve legacy vectors, regenerate again and require
+identical bytes. Obtain review of any changed expectation.
+
+The site loads `model.jepa`, `jepa_pusht.wasm` and `tasks.json` beside its
+receipt. A fixture is synthetic. A candidate is unverified for release.
+A released model has a complete reviewed chain. After regeneration check
+the page before copying any directory. [The bundle receipt](../web/bundle.json) identifies the actual model,
 runtime and task hashes. A full task file hashes to
 `7ce070af74c2664f6e0af5208a756c188ca630c4de97cd4652fe711376361886`.
 Only a successful scientific gate, full selection and recorded rights permit
