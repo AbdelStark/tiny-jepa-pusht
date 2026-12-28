@@ -7,7 +7,7 @@ MODEL ?= z96_int8
 TASKS ?= official
 WASM := rust/target/wasm32-unknown-unknown/release/jepa_pusht.wasm
 
-.PHONY: help setup native wasm lint types abi test test-python test-rust parity e2e evidence check bench \
+.PHONY: help setup native wasm lint types abi test test-python test-rust parity e2e evidence check bench docs package release-check \
         data labels train export eval freeze demo gate report serve
 
 help: ## List targets
@@ -63,7 +63,19 @@ evidence: ## Validate present research records, including partial candidates
 	$(RUN) python -m checks.evidence
 	$(RUN) python checks/web_bundle.py
 
-check: lint types test parity evidence ## Offline development checks (release evidence has a separate gate)
+docs: native ## Check local links and replay the documented example into build/docs
+	$(RUN) python -m checks.docs
+
+package: native docs evidence ## Stage and test archives without publishing
+	$(RUN) python -m checks.package
+
+release-check: check ## Require approved release assets, measurements and installed replay
+	$(MAKE) wasm
+	git diff --exit-code -- web/
+	$(MAKE) parity e2e package
+	$(RUN) python -m checks.release
+
+check: lint types test parity docs evidence ## Offline development checks (release evidence has a separate gate)
 
 data: ## Download and verify the expert data and teacher (160 MB)
 	$(CLI) data
@@ -95,4 +107,4 @@ report: ## Regenerate the README tables and figures from results/
 	$(RUN) python -m checks.candidate retain
 
 serve: ## Serve the demo on http://localhost:8080
-	python3 -m http.server 8080 --directory web
+	python3 -m http.server 8080 --bind 127.0.0.1 --directory web

@@ -1,0 +1,107 @@
+import shutil
+from pathlib import Path
+
+import pytest
+
+from checks import package, release
+from checks.archives import checksums, pack
+from jepa_pusht.errors import StageError
+from jepa_pusht.provenance import ref, sha256_file, write_json
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize(
+    "name,protected,trusted",
+    [
+        ("refs/tags/v1.0.1", True, True),
+        ("refs/tags/v1.0.0", False, True),
+        ("refs/tags/v1.0.0", True, False),
+        ("refs/heads/v1.0.0", True, True),
+    ],
+)
+def test_wrong_release_source(name, protected, trusted):
+    with pytest.raises(StageError):
+        release.tag(name, "1.0.0", protected=protected, trusted=trusted)
+    release.tag("refs/tags/v1.0.0", "1.0.0", protected=True, trusted=True)
+
+
+def test_no_claim_for_review_build(tmp_path):
+    for name in ("web", "docs", "rust"):
+        (tmp_path / name).mkdir()
+    with pytest.raises(SystemExit, match=r"scientific gate.*asset review.*approved timing"):
+        release.prerequisites(tmp_path)
+
+
+def test_withdrawal_has_no_assets(tmp_path):
+    dest = tmp_path / "site"
+    release.site(tmp_path, None, dest)
+    assert [p.name for p in dest.iterdir()] == ["index.html"]
+    assert b"withdrawn" in (dest / "index.html").read_bytes()
+    with pytest.raises(StageError):
+        release.site(tmp_path, None, dest)
+
+
+def test_verified_download_and_whole_site_rollback(tmp_path, monkeypatch):
+    folder = tmp_path / "prior"
+    folder.mkdir()
+    commit = "a" * 40
+    web = {n: (ROOT / "web" / n).read_bytes() for n in package.WEB}
+    for name in package.LICENSES:
+        web[name] = (ROOT / name).read_bytes()
+    pack(folder / package.SITE, web)
+    for name in (
+        release.NOTES,
+        package.WHEEL,
+        package.CRATE,
+        package.SOURCE,
+        package.DOCS,
+        package.native_name(),
+    ):
+        (folder / name).write_bytes(b"synthetic")
+    artifacts = [ref(p, p.name) for p in sorted(folder.iterdir())]
+    bundle = release.validate_bundle(ROOT / "web")
+    write_json(
+        folder / release.MANIFEST,
+        dict(
+            schema=1,
+            kind="release",
+            version=package.VERSION,
+            target=package.target(),
+            commit=commit,
+            locks=[],
+            policy={},
+            model=bundle["model"],
+            module=bundle["module"],
+            timings=[],
+            notices={},
+            artifacts=artifacts,
+            previous=None,
+        ),
+    )
+    checksum = folder / release.CHECKSUMS
+    checksum.write_bytes(checksums(folder, [p.name for p in folder.iterdir()]))
+    outer = sha256_file(checksum)
+    monkeypatch.setattr(release, "git_state", lambda _: (commit, False))
+    monkeypatch.setattr(release, "cleared", lambda _: True)
+    validate = release.validate_bundle
+
+    def demo(directory, *, root, release):
+        assert release
+        return validate(directory)
+
+    monkeypatch.setattr(release, "validate_bundle", demo)
+    restored = tmp_path / "restored"
+    release.site(ROOT, folder, restored, outer)
+    assert {p.name: p.read_bytes() for p in restored.iterdir()} == web
+    for digest, revision in ((outer, "f" * 40), ("0" * 64, commit)):
+        with pytest.raises(StageError):
+            release.verify_download(folder, package.VERSION, revision, digest)
+    wrong = tmp_path / "download"
+    shutil.copytree(folder, wrong)
+    (wrong / package.CRATE).write_bytes(b"changed")
+    with pytest.raises(StageError):
+        release.verify_download(wrong, package.VERSION, commit, outer)
+    (folder / "unknown").write_bytes(b"rogue")
+    with pytest.raises(StageError):
+        release.verify_download(folder, package.VERSION, commit, outer)
