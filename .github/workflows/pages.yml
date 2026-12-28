@@ -39,7 +39,7 @@ jobs:
           else
             test "$PROTECTED" = true
             test "$GITHUB_REF_TYPE" = tag
-            [[ "$GITHUB_REF_NAME" =~ ^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+            [[ "$GITHUB_REF_NAME" =~ ^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
           fi
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
@@ -52,7 +52,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CHECKSUMS_SHA256: ${{ inputs.checksums_sha256 }}
         run: |
-          [[ "$CHECKSUMS_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$CHECKSUMS_SHA256" =~ ^[0-9a-f]{64}$ ]] || exit 1
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir build/download
           cd python
           uv run --offline --frozen python -m checks.release site

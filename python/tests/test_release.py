@@ -1,5 +1,6 @@
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -13,10 +14,40 @@ from jepa_pusht.provenance import LOCKS, read_json, ref, sha256_file, write_json
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _workflow(name):
+    source = (ROOT / ".github/workflows" / (name + ".yml")).read_text()
+    return yaml.load(source, Loader=yaml.BaseLoader)
+
+
+@pytest.mark.parametrize(("file", "job"), [("release", "source"), ("pages", "stage")])
+def test_shell_rejects_bad_tags_before_staging(file, job):
+    steps = _workflow(file)["jobs"][job]["steps"]
+    guard = next(step["run"] for step in steps if "run" in step)
+    env = dict(
+        TRUSTED="true",
+        PROTECTED="true",
+        MODE="deploy",
+        GITHUB_REPOSITORY="AbdelStark/tiny-jepa-pusht",
+        GITHUB_REF_TYPE="tag",
+        GITHUB_REF_NAME="v1.0.0",
+    )
+    # Isolate the source predicate from the branch and history of the checkout running this test.
+    command = 'git() { test "$*" = "merge-base --is-ancestor HEAD origin/main"; }\n' + guard
+
+    def accepts(**changes):
+        result = subprocess.run(["/bin/bash", "-ec", command], env={**env, **changes}, check=False)
+        return result.returncode == 0
+
+    assert accepts()
+    assert not accepts(PROTECTED="false")
+    assert not accepts(GITHUB_REF_TYPE="branch")
+    for tag in ("v0.2.0", "v1.2.03", "v1.0.0-rc", "v1.0.0+build", "v1.0.0/"):
+        assert not accepts(GITHUB_REF_NAME=tag), tag
+
+
 def test_publication_requires_a_successful_review_and_separate_write_job():
     def workflow(name):
-        source = (ROOT / ".github/workflows" / (name + ".yml")).read_text()
-        doc = yaml.load(source, Loader=yaml.BaseLoader)
+        doc = _workflow(name)
         assert doc["permissions"] == {"contents": "read"}
         for job in doc["jobs"].values():
             for step in job["steps"]:
