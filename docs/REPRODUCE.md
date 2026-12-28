@@ -8,7 +8,7 @@ can pass routine review. Its demo and test graphs carry no scientific claim.
 
 Use a full source clone with history. Source and freeze records refer to
 commits. A shallow clone or a flattened history can invalidate evidence.
-Use a POSIX host with a C11 compiler and the [pinned tools and builds](spec/09-release-and-versioning.md#dependency-contract).
+Use a POSIX host with a C11 compiler, jq 1.6 or later and the [pinned tools and builds](spec/09-release-and-versioning.md#dependency-contract).
 The reference interpreter is Python 3.12.16 with uv 0.14.0. Use the root
 toolchain file, Node 22 and npm 10. Run commands from the root unless shown
 otherwise. These setup commands need network access on an empty machine.
@@ -496,6 +496,25 @@ foreign code. A check on another platform cannot qualify a timing host.
    tip is still the reviewed transfer commit. The protected tag, archived
    package set and checksums remain available. A later audit uses a fresh
    download. Changes require a new version.
+
+### Rechecking a sealed tag
+
+Always check out the full `refs/tags/<version>` name explicitly. An implicit
+checkout can overwrite the runner's local annotated tag with the triggering
+commit. Its signature and checksum subject then disappear from that copy.
+
+For a tag whose original workflow cannot complete, keep the tag intact.
+The maintainer can dispatch the reviewed workflow from main with
+`existing_tag=v1.0.0` and `publish=false`. Authorize main in the two
+release environments only for this recovery. The source job checks the
+remote signature and active creation, deletion and update rules scoped
+to exactly that tag. It verifies main ancestry, extracts the original
+tag digest and passes the exact source commit to the read-only rebuild.
+This job still needs the transfer inventory and the same approvals.
+For publication repeat the dispatch with `publish=true`. The final job
+compares the remote tag object with the verified one immediately before
+publishing. Remove temporary environment authorizations after the run.
+Deploy the site from the original tag.
 
 ## Frozen run of 2026-12-28
 

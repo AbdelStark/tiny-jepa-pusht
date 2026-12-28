@@ -35,10 +35,15 @@ def test_shell_rejects_bad_tags_before_staging(file, job):
     command = 'git() { test "$*" = "merge-base --is-ancestor HEAD origin/main"; }\n' + guard
 
     def accepts(**changes):
-        result = subprocess.run(["/bin/bash", "-ec", command], env={**env, **changes}, check=False)
+        values = {**env, **changes}
+        values.setdefault("TAG_NAME", values["GITHUB_REF_NAME"])
+        result = subprocess.run(["/bin/bash", "-ec", command], env=values, check=False)
         return result.returncode == 0
 
     assert accepts()
+    if file == "release":
+        assert not accepts(TAG_NAME="v1.0.1")
+        assert not accepts(TRUSTED="false")
     assert not accepts(PROTECTED="false")
     assert not accepts(GITHUB_REF_TYPE="branch")
     for tag in ("v0.2.0", "v1.2.03", "v1.0.0-rc", "v1.0.0+build", "v1.0.0/"):
@@ -64,12 +69,15 @@ def test_publication_requires_a_successful_review_and_separate_write_job():
     jobs = build["jobs"]
     assert "permissions" not in jobs["source"] and "permissions" not in jobs["verify"]
     assert jobs["verify"]["needs"] == "source"
+    source_ref = jobs["source"]["steps"][0]["with"]["ref"]
+    assert source_ref == "refs/tags/${{ env.TAG_NAME }}"
+    assert jobs["verify"]["steps"][0]["with"]["ref"] == "${{ needs.source.outputs.commit }}"
     publish = jobs["publish"]
     assert publish["needs"] == "verify" and publish["environment"] == "release-publication"
     assert publish["permissions"] == {"contents": "write"}
     assert (
         publish["if"]
-        == "github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_protected"
+        == "github.event_name == 'workflow_dispatch' && inputs.publish && needs.verify.outputs.protected == 'true'"
     )
     site = workflow("pages")
     assert set(site["on"]) == {"workflow_dispatch"}
@@ -223,7 +231,7 @@ def test_seal_requires_an_annotated_tag_for_this_commit(tmp_path):
         result = subprocess.run(
             ["/bin/bash", "-ec", guard],
             cwd=tmp_path,
-            env={"GITHUB_REF": "refs/tags/" + tag, "GITHUB_OUTPUT": str(receipt)},
+            env={"TAG_NAME": tag, "GITHUB_OUTPUT": str(receipt)},
             check=False,
         )
         return result.returncode == 0
@@ -233,4 +241,61 @@ def test_seal_requires_an_annotated_tag_for_this_commit(tmp_path):
     assert accepts("v1.0.0")
     git("commit", "--allow-empty", "-m", "next")
     assert not accepts("v1.0.0")
-    assert receipt.read_text() == "digest=" + digest + "\n"
+    output = dict(line.split("=", 1) for line in receipt.read_text().splitlines())
+    assert output["digest"] == digest and output["protected"] == "true"
+    for field, rev in (("commit", "HEAD^"), ("object", "v1.0.0")):
+        actual = subprocess.check_output(["git", "rev-parse", rev], cwd=tmp_path, text=True)
+        assert output[field] == actual.strip()
+
+
+def test_recovery_requires_main_signed_tag_and_all_exact_protections():
+    steps = _workflow("release")["jobs"]["source"]["steps"]
+    guard = next(step["run"] for step in steps if "run" in step)
+    mocks = r"""
+git() {
+    case "$*" in
+        "rev-parse refs/tags/v1.0.0^{tag}") echo object ;;
+        "merge-base --is-ancestor HEAD origin/main") return 0 ;;
+        *) return 1 ;;
+    esac
+}
+gh() {
+    case "$*" in
+        *git/tags/object*) echo "$SIGNED" ;;
+        *rulesets/1*) echo "$RULESET" ;;
+        *rulesets*) echo 1 ;;
+        *) return 1 ;;
+    esac
+}
+"""
+    ruleset = (
+        '{"target":"tag","enforcement":"active","conditions":{"ref_name":'
+        '{"include":["refs/tags/v1.0.0"],"exclude":[]}},"rules":'
+        '[{"type":"creation"},{"type":"update"},{"type":"deletion"}]}'
+    )
+    env = dict(
+        SIGNED="true",
+        RULESET=ruleset,
+        TRUSTED="true",
+        TAG_NAME="v1.0.0",
+        GITHUB_REF_TYPE="branch",
+        GITHUB_EVENT_NAME="workflow_dispatch",
+        GITHUB_REF="refs/heads/main",
+    )
+
+    def accepts(**changes):
+        return (
+            subprocess.run(
+                ["/bin/bash", "-ec", mocks + guard],
+                env={**env, **changes},
+                check=False,
+            ).returncode
+            == 0
+        )
+
+    assert accepts()
+    assert not accepts(SIGNED="false")
+    assert not accepts(GITHUB_EVENT_NAME="push")
+    assert not accepts(GITHUB_REF="refs/heads/topic")
+    for term in ("v1.0.0", "creation", "deletion", "update", "active"):
+        assert not accepts(RULESET=ruleset.replace(term, "different"))
