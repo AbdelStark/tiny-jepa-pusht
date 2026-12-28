@@ -1,246 +1,187 @@
-use crate::pack::unpack_i4;
-use crate::sha256::sha256;
+//! `.jepa` v2 container: 128-byte header, tensor directory, payload. Little-endian.
+
+use crate::sha256::sha256_parts;
 use std::collections::HashMap;
 
 pub const MAGIC: &[u8; 4] = b"JEPA";
-pub const VERSION: u16 = 1;
+pub const VERSION: u16 = 2;
 pub const HEADER_BYTES: usize = 128;
-pub const TENSOR_ENTRY_BYTES: usize = 64;
-pub const NAME_BYTES: usize = 24;
-pub const FLAG_INT4: u16 = 1;
+pub const ENTRY_BYTES: usize = 64;
+const NAME_BYTES: usize = 24;
+const DIGEST: std::ops::Range<usize> = 16..48;
+
 pub const FLAG_PROPOSAL: u16 = 2;
 pub const FLAG_SMOKE: u16 = 4;
-pub const DTYPE_I8: u8 = 0;
-pub const DTYPE_I4: u8 = 1;
-pub const DTYPE_I32: u8 = 2;
 
 #[derive(Clone, Debug)]
 pub struct Header {
     pub flags: u16,
-    pub img_size: u16,
-    pub latent_dim: u16,
-    pub action_dim: u16,
-    pub action_block: u16,
-    pub horizon: u16,
-    pub cem_samples: u16,
-    pub cem_elites: u16,
-    pub cem_iters: u16,
+    pub img_size: usize,
+    pub latent_dim: usize,
+    pub action_dim: usize,
+    pub action_block: usize,
+    pub horizon: usize,
+    pub cem: CemConfig,
     pub cem_seed: u64,
-    pub pred_hidden: u16,
-    pub prop_hidden: u16,
-    pub channels: [u16; 4],
-    pub payload_sha256: [u8; 32],
+    /// Environment action = mean + std * q / 8192, with mean and std in Q16.
+    pub action_mean_q16: [i32; 2],
+    pub action_std_q16: [i32; 2],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CemConfig {
+    pub samples: usize,
+    pub elites: usize,
+    pub iters: usize,
+    pub init_std: u16,
+    pub min_std: u16,
+}
+
+impl CemConfig {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.elites < 2 || self.elites > self.samples {
+            return Err("CEM needs 2 <= elites <= samples".into());
+        }
+        Ok(())
+    }
 }
 
 impl Header {
     pub fn has_proposal(&self) -> bool {
         self.flags & FLAG_PROPOSAL != 0
     }
-
     pub fn is_smoke(&self) -> bool {
         self.flags & FLAG_SMOKE != 0
     }
-
     pub fn action_span(&self) -> usize {
-        self.action_dim as usize * self.action_block as usize
+        self.action_dim * self.action_block
+    }
+    pub fn plan_len(&self) -> usize {
+        self.horizon * self.action_span()
     }
 }
 
+/// Integer tensor widened to i32; the on-disk dtype only matters for packing.
 #[derive(Clone, Debug)]
-pub enum TensorData {
-    I8 { shape: Vec<usize>, data: Vec<i8> },
-    I32 { shape: Vec<usize>, data: Vec<i32> },
+pub struct Tensor {
+    pub shape: Vec<usize>,
+    pub data: Vec<i32>,
 }
 
-#[derive(Clone, Debug)]
-pub struct Model {
+pub struct Container {
     pub header: Header,
-    pub tensors: HashMap<String, TensorData>,
-    pub raw_len: usize,
+    pub tensors: HashMap<String, Tensor>,
 }
 
-impl Model {
-    pub fn i8(&self, name: &str) -> Result<&[i8], String> {
-        match self.tensors.get(name) {
-            Some(TensorData::I8 { data, .. }) => Ok(data),
-            Some(_) => Err(format!("{name} is not int8/int4")),
-            None => Err(format!("missing tensor {name}")),
-        }
-    }
-
-    pub fn i8_shape(&self, name: &str) -> Result<&[usize], String> {
-        match self.tensors.get(name) {
-            Some(TensorData::I8 { shape, .. }) => Ok(shape),
-            Some(_) => Err(format!("{name} is not int8/int4")),
-            None => Err(format!("missing tensor {name}")),
-        }
-    }
-
-    pub fn i32(&self, name: &str) -> Result<&[i32], String> {
-        match self.tensors.get(name) {
-            Some(TensorData::I32 { data, .. }) => Ok(data),
-            Some(_) => Err(format!("{name} is not int32")),
-            None => Err(format!("missing tensor {name}")),
-        }
-    }
-
-    pub fn scalar_i32(&self, name: &str) -> Result<i32, String> {
-        let data = self.i32(name)?;
-        data.first()
-            .copied()
-            .ok_or_else(|| format!("{name} is empty"))
-    }
+fn u16_at(raw: &[u8], at: usize) -> u16 {
+    u16::from_le_bytes([raw[at], raw[at + 1]])
+}
+fn u32_at(raw: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([raw[at], raw[at + 1], raw[at + 2], raw[at + 3]])
 }
 
-fn read_u16(raw: &[u8], offset: usize) -> u16 {
-    u16::from_le_bytes([raw[offset], raw[offset + 1]])
-}
-
-fn read_u32(raw: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes([
-        raw[offset],
-        raw[offset + 1],
-        raw[offset + 2],
-        raw[offset + 3],
-    ])
-}
-
-fn read_u64(raw: &[u8], offset: usize) -> u64 {
-    let mut bytes = [0u8; 8];
-    bytes.copy_from_slice(&raw[offset..offset + 8]);
-    u64::from_le_bytes(bytes)
-}
-
-fn read_i32(raw: &[u8], offset: usize) -> i32 {
-    i32::from_le_bytes([
-        raw[offset],
-        raw[offset + 1],
-        raw[offset + 2],
-        raw[offset + 3],
-    ])
-}
-
-fn numel(shape: &[usize]) -> usize {
-    shape.iter().product()
-}
-
-pub fn parse_jepa(raw: &[u8]) -> Result<Model, String> {
-    if raw.len() < HEADER_BYTES {
-        return Err("truncated .jepa header".into());
-    }
-    if &raw[0..4] != MAGIC {
-        return Err("not a .jepa file".into());
-    }
-    let version = read_u16(raw, 4);
-    if version != VERSION {
-        return Err(format!("unsupported .jepa version {version}"));
-    }
-    let flags = read_u16(raw, 6);
-    let header_bytes = read_u32(raw, 8) as usize;
-    let payload_bytes = read_u32(raw, 12) as usize;
-    if header_bytes != HEADER_BYTES {
-        return Err("unexpected header size".into());
-    }
-    let mut digest = [0u8; 32];
-    digest.copy_from_slice(&raw[16..48]);
-    let header = Header {
-        flags,
-        img_size: read_u16(raw, 48),
-        latent_dim: read_u16(raw, 50),
-        action_dim: read_u16(raw, 52),
-        action_block: read_u16(raw, 54),
-        horizon: read_u16(raw, 56),
-        cem_samples: read_u16(raw, 58),
-        cem_elites: read_u16(raw, 60),
-        cem_iters: read_u16(raw, 62),
-        cem_seed: read_u64(raw, 64),
-        pred_hidden: read_u16(raw, 74),
-        prop_hidden: read_u16(raw, 76),
-        channels: [
-            read_u16(raw, 78),
-            read_u16(raw, 80),
-            read_u16(raw, 82),
-            read_u16(raw, 84),
-        ],
-        payload_sha256: digest,
+fn decode(dtype: u8, blob: &[u8], count: usize) -> Result<Vec<i32>, String> {
+    let expected = match dtype {
+        0 => Some(count),
+        1 => Some(count.div_ceil(2)),
+        2 => count.checked_mul(4),
+        _ => return Err(format!("unsupported dtype {dtype}")),
     };
-    let n_tensors = read_u16(raw, 72) as usize;
-    let directory_bytes = n_tensors * TENSOR_ENTRY_BYTES;
-    let payload_offset = HEADER_BYTES + directory_bytes;
-    if raw.len() != payload_offset + payload_bytes {
-        return Err("declared .jepa size does not match file length".into());
+    if expected != Some(blob.len()) {
+        return Err("tensor byte count does not match its shape".into());
     }
-    let payload = &raw[payload_offset..];
-    if sha256(payload) != digest {
-        return Err("payload SHA-256 mismatch".into());
-    }
-
-    let mut tensors = HashMap::new();
-    for index in 0..n_tensors {
-        let start = HEADER_BYTES + index * TENSOR_ENTRY_BYTES;
-        let entry = &raw[start..start + TENSOR_ENTRY_BYTES];
-        let name_end = entry[0..NAME_BYTES]
+    Ok(match dtype {
+        0 => blob.iter().map(|b| i32::from(*b as i8)).collect(),
+        1 => (0..count)
+            .map(|i| {
+                let nibble = (blob[i / 2] >> (4 * (i % 2))) & 0xF;
+                i32::from((nibble << 4) as i8 >> 4)
+            })
+            .collect(),
+        _ => blob
+            .as_chunks::<4>()
+            .0
             .iter()
-            .position(|b| *b == 0)
-            .unwrap_or(NAME_BYTES);
-        let name = String::from_utf8(entry[0..name_end].to_vec())
-            .map_err(|_| "tensor name is not utf-8".to_string())?;
-        let ndim = entry[NAME_BYTES] as usize;
-        let dtype = entry[NAME_BYTES + 1];
-        let shape4 = [
-            read_u16(entry, NAME_BYTES + 2) as usize,
-            read_u16(entry, NAME_BYTES + 4) as usize,
-            read_u16(entry, NAME_BYTES + 6) as usize,
-            read_u16(entry, NAME_BYTES + 8) as usize,
-        ];
-        if ndim == 0 || ndim > 4 {
-            return Err(format!("tensor {name} has invalid ndim"));
-        }
-        let shape = shape4[..ndim].to_vec();
-        let offset = read_u32(entry, NAME_BYTES + 10) as usize;
-        let nbytes = read_u32(entry, NAME_BYTES + 14) as usize;
-        if offset + nbytes > payload.len() {
-            return Err(format!("tensor {name} exceeds payload"));
-        }
-        let blob = &payload[offset..offset + nbytes];
-        let count = numel(&shape);
-        let tensor = match dtype {
-            DTYPE_I8 => {
-                if nbytes != count {
-                    return Err(format!("tensor {name} nbytes mismatch"));
-                }
-                TensorData::I8 {
-                    shape,
-                    data: blob.iter().map(|b| *b as i8).collect(),
-                }
-            }
-            DTYPE_I4 => {
-                let data = unpack_i4(blob, count)?;
-                TensorData::I8 { shape, data }
-            }
-            DTYPE_I32 => {
-                if nbytes != count * 4 {
-                    return Err(format!("tensor {name} nbytes mismatch"));
-                }
-                let mut data = Vec::with_capacity(count);
-                for i in 0..count {
-                    data.push(read_i32(blob, i * 4));
-                }
-                TensorData::I32 { shape, data }
-            }
-            _ => return Err(format!("unsupported dtype {dtype}")),
-        };
-        tensors.insert(name, tensor);
-    }
-
-    Ok(Model {
-        header,
-        tensors,
-        raw_len: raw.len(),
+            .map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect(),
     })
 }
 
-pub fn load_jepa(path: &str) -> Result<Model, String> {
-    let raw = std::fs::read(path).map_err(|e| e.to_string())?;
-    parse_jepa(&raw)
+pub fn parse(raw: &[u8]) -> Result<Container, String> {
+    if raw.len() < HEADER_BYTES || &raw[..4] != MAGIC {
+        return Err("not a .jepa file".into());
+    }
+    let version = u16_at(raw, 4);
+    if version != VERSION {
+        return Err(format!("unsupported .jepa version {version}"));
+    }
+    if u32_at(raw, 8) as usize != HEADER_BYTES {
+        return Err("unexpected header size".into());
+    }
+    let count = u16_at(raw, 72) as usize;
+    let payload_at = HEADER_BYTES + count * ENTRY_BYTES;
+    if payload_at.checked_add(u32_at(raw, 12) as usize) != Some(raw.len()) {
+        return Err("declared size does not match file length".into());
+    }
+    if sha256_parts(&[&raw[..DIGEST.start], &raw[DIGEST.end..]]) != raw[DIGEST] {
+        return Err("SHA-256 mismatch".into());
+    }
+
+    let i32_at = |at| u32_at(raw, at) as i32;
+    let header = Header {
+        flags: u16_at(raw, 6),
+        img_size: u16_at(raw, 48) as usize,
+        latent_dim: u16_at(raw, 50) as usize,
+        action_dim: u16_at(raw, 52) as usize,
+        action_block: u16_at(raw, 54) as usize,
+        horizon: u16_at(raw, 56) as usize,
+        cem: CemConfig {
+            samples: u16_at(raw, 58) as usize,
+            elites: u16_at(raw, 60) as usize,
+            iters: u16_at(raw, 62) as usize,
+            init_std: u16_at(raw, 74),
+            min_std: u16_at(raw, 76),
+        },
+        cem_seed: u64::from(u32_at(raw, 64)) | u64::from(u32_at(raw, 68)) << 32,
+        action_mean_q16: [i32_at(80), i32_at(84)],
+        action_std_q16: [i32_at(88), i32_at(92)],
+    };
+    header.cem.validate()?;
+    if header.action_dim != 2 {
+        return Err("action_dim must be 2".into());
+    }
+
+    let payload = &raw[payload_at..];
+    let mut tensors = HashMap::with_capacity(count);
+    for entry in raw[HEADER_BYTES..payload_at].as_chunks::<ENTRY_BYTES>().0 {
+        let end = entry[..NAME_BYTES]
+            .iter()
+            .position(|b| *b == 0)
+            .unwrap_or(NAME_BYTES);
+        let name = std::str::from_utf8(&entry[..end]).map_err(|_| "tensor name is not UTF-8")?;
+        let ndim = entry[24] as usize;
+        if ndim == 0 || ndim > 4 {
+            return Err(format!("{name}: invalid ndim"));
+        }
+        let shape: Vec<usize> = (0..ndim)
+            .map(|i| u16_at(entry, 26 + 2 * i) as usize)
+            .collect();
+        let numel = shape
+            .iter()
+            .try_fold(1usize, |acc, d| acc.checked_mul(*d))
+            .ok_or_else(|| format!("{name}: shape overflow"))?;
+        let start = u32_at(entry, 34) as usize;
+        let blob = start
+            .checked_add(u32_at(entry, 38) as usize)
+            .and_then(|stop| payload.get(start..stop))
+            .ok_or_else(|| format!("{name}: outside payload"))?;
+        let data = decode(entry[25], blob, numel).map_err(|e| format!("{name}: {e}"))?;
+        if tensors
+            .insert(name.to_string(), Tensor { shape, data })
+            .is_some()
+        {
+            return Err(format!("{name}: duplicate tensor"));
+        }
+    }
+    Ok(Container { header, tensors })
 }

@@ -1,0 +1,11 @@
+# Main model: 96-D latent, int8 weights, trained proposal network.
+name = "z96_int8"
+bits = 8
+steps = 16000
+qat_steps = 1500
+
+[student]
+latent_dim = 96
+channels = [16, 32, 48, 32]
+pred_hidden = 192
+prop_hidden = 64

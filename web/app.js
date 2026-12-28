@@ -1,203 +1,274 @@
-(async function () {
-  const worldCanvas = document.getElementById("world");
-  const latentCanvas = document.getElementById("latent");
-  const worldCtx = worldCanvas.getContext("2d");
-  const latentCtx = latentCanvas.getContext("2d");
-  const seed = 42;
-  let state = PushT.createState(seed);
-  let steps = 0;
-  let running = false;
-  let dragging = false;
-  let wasm = null;
+const $ = (id) => document.getElementById(id);
+const BUDGET = 50;
+const BLOCK = 5;
+const TEE = [
+  [[-60, 0], [60, 0], [60, 30], [-60, 30]],
+  [[-15, 30], [15, 30], [15, 120], [-15, 120]],
+];
 
-  document.getElementById("seed-label").textContent = String(seed);
+// --- Worker calls -----------------------------------------------------------------------
+const worker = new Worker("worker.js", { type: "module" });
+const pending = new Map();
+let calls = 0;
+worker.onmessage = ({ data: { id, result, error } }) => {
+  const { resolve, reject } = pending.get(id);
+  pending.delete(id);
+  if (error) reject(new Error(error));
+  else resolve(result);
+};
+const call = (type, args = {}) =>
+  new Promise((resolve, reject) => {
+    calls += 1;
+    pending.set(calls, { resolve, reject });
+    worker.postMessage({ id: calls, type, ...args });
+  });
 
-  function drawWorld() {
-    PushT.draw(worldCtx, state, worldCanvas.width, true);
-    document.getElementById("step-count").textContent = steps + " / 50";
-    document.getElementById("success-flag").textContent = PushT.success(state) ? "yes" : "no";
+// --- State ------------------------------------------------------------------------------
+let tasks, info, index = 0;
+let task, state, goal, path = [], steps = 0, replan = 0;
+let imagined = [], actual = [];
+let token = 0; // bumped to cancel whatever is running
+
+const say = (text) => { $("status").textContent = text; };
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// --- Drawing ----------------------------------------------------------------------------
+const world = $("world").getContext("2d");
+
+function tee([x, y, angle], paint) {
+  world.save();
+  world.translate(x, y);
+  world.rotate(angle);
+  for (const polygon of TEE) {
+    world.beginPath();
+    polygon.forEach(([px, py]) => world.lineTo(px, py));
+    world.closePath();
+    paint();
   }
+  world.restore();
+}
 
-  function imageBytes(goalView) {
-    const image = PushT.renderPixels(state, 64, goalView);
-    const rgb = new Uint8Array(64 * 64 * 3);
-    for (let i = 0, p = 0; i < image.data.length; i += 4, p += 3) {
-      rgb[p] = image.data[i];
-      rgb[p + 1] = image.data[i + 1];
-      rgb[p + 2] = image.data[i + 2];
-    }
-    return rgb;
+function draw() {
+  world.setTransform(2, 0, 0, 2, 0, 0);
+  world.fillStyle = "#fff";
+  world.fillRect(0, 0, 512, 512);
+  world.strokeStyle = "#d3d3d3";
+  world.lineWidth = 4;
+  world.strokeRect(5, 5, 501, 501);
+  if (!state) return;
+  tee(state.slice(2, 5), () => { world.fillStyle = "#8fa3b8"; world.fill(); });
+  world.setLineDash([6, 4]);
+  world.lineWidth = 2;
+  world.strokeStyle = "#008a17";
+  tee(goal.slice(2, 5), () => world.stroke());
+  world.beginPath();
+  world.arc(goal[0], goal[1], 15, 0, 7);
+  world.stroke();
+  if (path.length) {
+    world.setLineDash([2, 5]);
+    world.strokeStyle = "#4169e1";
+    world.beginPath();
+    world.moveTo(state[0], state[1]);
+    path.forEach((s) => world.lineTo(s[0], s[1]));
+    world.stroke();
   }
+  world.setLineDash([]);
+  world.fillStyle = "#4169e1";
+  world.beginPath();
+  world.arc(state[0], state[1], 15, 0, 7);
+  world.fill();
+}
 
-  function writeBytes(bytes) {
-    const ptr = wasm.jepa_alloc(bytes.length);
-    new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
-    return ptr;
+function showImage(id, rgb) {
+  const image = new ImageData(64, 64);
+  for (let i = 0, p = 0; i < rgb.length; i += 3, p += 4) {
+    image.data.set([rgb[i], rgb[i + 1], rgb[i + 2], 255], p);
   }
+  $(id).getContext("2d").putImageData(image, 0, 0);
+}
 
-  function planOnce() {
-    const obs = imageBytes(false);
-    const goal = imageBytes(true);
-    const obsPtr = writeBytes(obs);
-    const goalPtr = writeBytes(goal);
-    const status = wasm.jepa_plan(obsPtr, goalPtr, obs.length, BigInt(seed + steps));
-    wasm.jepa_dealloc(obsPtr, obs.length);
-    wasm.jepa_dealloc(goalPtr, goal.length);
-    if (status !== 0) {
-      throw new Error("planner failed");
-    }
-    const count = wasm.jepa_action_count();
-    const actionPtr = wasm.jepa_alloc(count * 2);
-    wasm.jepa_copy_actions(actionPtr, count);
-    const view = new DataView(wasm.memory.buffer, actionPtr, count * 2);
-    const actions = [];
-    for (let i = 0; i < count; i += 1) {
-      actions.push(view.getInt16(i * 2, true) / 32767);
-    }
-    wasm.jepa_dealloc(actionPtr, count * 2);
+// --- Chart ------------------------------------------------------------------------------
+const PLOT = { left: 40, right: 510, top: 12, bottom: 190 };
+const xAt = (step) => PLOT.left + (step / BUDGET) * (PLOT.right - PLOT.left);
+const relative = (d) => d / (actual[0]?.[1] || 1);
 
-    const hashPtr = wasm.jepa_alloc(64);
-    wasm.jepa_copy_hash(hashPtr, 64);
-    const hash = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, hashPtr, 64)).replace(/\0+$/, "");
-    wasm.jepa_dealloc(hashPtr, 64);
-    document.getElementById("plan-hash").textContent = hash;
-    document.getElementById("cost-line").textContent = "Best latent cost: " + wasm.jepa_best_cost();
+function drawChart() {
+  const top = Math.max(1, ...[...imagined.flat(), ...actual].map(([, d]) => relative(d)));
+  const yAt = (d) => PLOT.bottom - (relative(d) / top) * (PLOT.bottom - PLOT.top);
+  const line = (points) => points.map(([s, d], i) => `${i ? "L" : "M"}${xAt(s)},${yAt(d)}`).join("");
+  const dots = (points, name) =>
+    points.map(([s, d]) => `<circle class="dot ${name}" cx="${xAt(s)}" cy="${yAt(d)}" r="4"/>`).join("");
+  const ticks = [0, 10, 20, 30, 40, 50]
+    .map((s) => `<text x="${xAt(s)}" y="208" text-anchor="middle">${s}</text>`).join("");
+  const grid = [0, 0.5, 1].filter((v) => v <= top)
+    .map((v) => {
+      const y = PLOT.bottom - (v / top) * (PLOT.bottom - PLOT.top);
+      return `<line class="grid" x1="${PLOT.left}" x2="${PLOT.right}" y1="${y}" y2="${y}"/>
+        <text x="32" y="${y + 4}" text-anchor="end">${v * 100}%</text>`;
+    }).join("");
+  $("chart").innerHTML = grid + ticks +
+    imagined.map((p) => `<path class="imagined" d="${line(p)}"/>${dots(p, "imagined")}`).join("") +
+    (actual.length ? `<path class="actual" d="${line(actual)}"/>${dots(actual, "actual")}` : "");
+  $("table").tBodies[0].innerHTML = rows()
+    .map((r) => `<tr><td>${r.step}</td><td>${r.imagined}</td><td>${r.actual}</td></tr>`).join("");
+}
 
-    const imaginedLen = wasm.jepa_imagined_len();
-    const imaginedPtr = wasm.jepa_alloc(imaginedLen * 4);
-    wasm.jepa_copy_imagined(imaginedPtr, imaginedLen);
-    const imagined = new Int32Array(wasm.memory.buffer, imaginedPtr, imaginedLen).slice();
-    wasm.jepa_dealloc(imaginedPtr, imaginedLen * 4);
-    drawLatent(imagined);
-    return actions;
-  }
+function rows() {
+  const percent = (hit) => (hit ? `${(100 * relative(hit[1])).toFixed(0)}%` : "–");
+  const at = [...new Set([...imagined.flat(), ...actual].map(([s]) => s))].sort((a, b) => a - b);
+  return at.map((step) => ({
+    step,
+    imagined: percent(imagined.flat().find(([s]) => s === step)),
+    actual: percent(actual.find(([s]) => s === step)),
+  }));
+}
 
-  function clearPlanView() {
-    latentCtx.fillStyle = "#f7f1e4";
-    latentCtx.fillRect(0, 0, latentCanvas.width, latentCanvas.height);
-    document.getElementById("plan-hash").textContent = "—";
-    document.getElementById("cost-line").textContent = "Best latent cost: —";
-  }
+$("chart").addEventListener("pointermove", (event) => {
+  const box = $("chart").getBoundingClientRect();
+  const x = ((event.clientX - box.left) / box.width) * 520;
+  const near = rows().sort((a, b) => Math.abs(xAt(a.step) - x) - Math.abs(xAt(b.step) - x))[0];
+  $("tip").hidden = !near;
+  if (!near) return;
+  $("tip").textContent = `Step ${near.step}: imagined ${near.imagined}, actual ${near.actual}`;
+  const left = (xAt(near.step) / 520) * box.width;
+  $("tip").style.left = `${Math.min(left, box.width - $("tip").offsetWidth)}px`;
+});
+$("chart").addEventListener("pointerleave", () => { $("tip").hidden = true; });
 
-  function drawLatent(flat) {
-    const latentDim = 32;
-    const points = [];
-    for (let i = 0; i < flat.length; i += latentDim) {
-      points.push([flat[i], flat[i + 1]]);
-    }
-    latentCtx.fillStyle = "#f7f1e4";
-    latentCtx.fillRect(0, 0, latentCanvas.width, latentCanvas.height);
-    if (!points.length) return;
-    const xs = points.map((p) => p[0]);
-    const ys = points.map((p) => p[1]);
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const minY = Math.min(...ys);
-    const maxY = Math.max(...ys);
-    const pad = 28;
-    function proj(p) {
-      const x = pad + ((p[0] - minX) / Math.max(1, maxX - minX)) * (latentCanvas.width - pad * 2);
-      const y = pad + ((p[1] - minY) / Math.max(1, maxY - minY)) * (latentCanvas.height - pad * 2);
-      return [x, y];
-    }
-    latentCtx.strokeStyle = "#2f5fbf";
-    latentCtx.lineWidth = 2;
-    latentCtx.beginPath();
-    points.forEach((point, index) => {
-      const [x, y] = proj(point);
-      if (index === 0) latentCtx.moveTo(x, y);
-      else latentCtx.lineTo(x, y);
-    });
-    latentCtx.stroke();
-    points.forEach((point, index) => {
-      const [x, y] = proj(point);
-      latentCtx.fillStyle = index === points.length - 1 ? "#9a4b12" : "#1b1712";
-      latentCtx.beginPath();
-      latentCtx.arc(x, y, 5, 0, Math.PI * 2);
-      latentCtx.fill();
-    });
-  }
+// --- Episodes ---------------------------------------------------------------------------
+async function reset(message) {
+  token += 1;
+  path = [];
+  imagined = [];
+  actual = [];
+  steps = 0;
+  replan = 0;
+  ({ state } = await call("reset", { start: task.start }));
+  $("steps").textContent = `0 / ${BUDGET}`;
+  $("run").textContent = "Run";
+  draw();
+  drawChart();
+  say(message);
+}
 
-  async function stepPlan(animate) {
-    if (!wasm || steps >= 50 || PushT.success(state)) return;
-    const actions = planOnce();
-    for (let i = 0; i < actions.length && steps < 50 && !PushT.success(state); i += 2) {
-      if (animate && !running) break;
-      PushT.step(state, [actions[i], actions[i + 1]]);
+function openTask(at) {
+  index = at % tasks.length;
+  task = tasks[index];
+  goal = [...task.goal];
+  return reset(`Held-out task ${index + 1} of ${tasks.length}. Press Run to plan from pixels.`);
+}
+
+async function runEpisode() {
+  await reset("Planning…");
+  const mine = token;
+  $("run").textContent = "Stop";
+  while (steps < BUDGET) {
+    const plan = await call("plan", { goal, task: task.id, replan, state: replan ? undefined : task.start });
+    if (mine !== token) return;
+    replan += 1;
+    path = plan.path;
+    showImage("obs", plan.obs);
+    showImage("goal", plan.target);
+    $("ms").textContent = `${plan.ms.toFixed(0)} ms`;
+    $("hash").textContent = plan.hash;
+    if (!actual.length) actual.push([0, plan.imagined[0]]);
+    imagined.push(plan.imagined.map((d, k) => [steps + k * BLOCK, d]));
+    draw();
+    drawChart();
+    say("Executing the plan.");
+    await pause(400);
+    for (const action of plan.env) {
+      const measure = (steps + 1) % BLOCK === 0;
+      const out = await call("step", { action, goal, measure });
+      if (mine !== token) return;
       steps += 1;
-      drawWorld();
-      if (animate) {
-        await new Promise((resolve) => setTimeout(resolve, 80));
+      state = out.state;
+      path = path.slice(1);
+      if (measure) { actual.push([steps, out.distance]); drawChart(); }
+      $("steps").textContent = `${steps} / ${BUDGET}`;
+      draw();
+      if (out.success) {
+        path = [];
+        draw();
+        $("run").textContent = "Run again";
+        say(`Goal reached in ${steps} steps.`);
+        return;
       }
+      await pause(60);
+      if (mine !== token) return;
     }
-    drawWorld();
   }
+  path = [];
+  draw();
+  $("run").textContent = "Run again";
+  say(`Not solved within ${BUDGET} steps.`);
+}
 
-  async function runLoop() {
-    running = true;
-    while (running && steps < 50 && !PushT.success(state)) {
-      await stepPlan(true);
-    }
-    running = false;
+async function benchmark(count = tasks.length) {
+  await openTask(index);
+  const mine = token;
+  $("bench").textContent = "Stop benchmark";
+  const outcomes = [];
+  for (const [i, t] of tasks.slice(0, count).entries()) {
+    const { success, hashes } = await call("runTask", { task: t });
+    if (mine !== token) break;
+    outcomes.push({ id: t.id, success, hashes });
+    const solved = outcomes.filter((o) => o.success).length;
+    say(`Benchmark: ${solved} of ${i + 1} tasks solved.`);
   }
+  $("bench").textContent = "Benchmark all tasks";
+  return outcomes;
+}
 
-  worldCanvas.addEventListener("pointerdown", (event) => {
-    dragging = true;
-    worldCanvas.setPointerCapture(event.pointerId);
-    moveGoal(event);
-  });
-  worldCanvas.addEventListener("pointermove", (event) => {
-    if (dragging) moveGoal(event);
-  });
-  worldCanvas.addEventListener("pointerup", () => {
-    dragging = false;
-  });
+// --- Input ------------------------------------------------------------------------------
+$("run").onclick = () => ($("run").textContent === "Stop" ? reset("Stopped.") : runEpisode());
+$("next").onclick = () => openTask(index + 1);
+$("bench").onclick = () => ($("bench").textContent === "Stop benchmark" ? reset("Benchmark stopped.") : benchmark());
 
-  function moveGoal(event) {
-    const rect = worldCanvas.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * PushT.WORLD;
-    const y = ((event.clientY - rect.top) / rect.height) * PushT.WORLD;
-    state.goalBlock = [x, y];
-    state.goalAgent = [x, y + 60];
-    drawWorld();
-  }
+let grab = null;
+const pointer = (event) => {
+  const box = $("world").getBoundingClientRect();
+  return [((event.clientX - box.left) / box.width) * 512, ((event.clientY - box.top) / box.height) * 512];
+};
+$("world").addEventListener("pointerdown", (event) => {
+  if (!goal) return;
+  const [x, y] = pointer(event);
+  if (Math.hypot(x - goal[2], y - goal[3]) > 130) return;
+  grab = [x, y];
+  $("world").setPointerCapture(event.pointerId);
+  $("world").classList.add("dragging");
+});
+$("world").addEventListener("pointermove", (event) => {
+  if (!grab) return;
+  const [x, y] = pointer(event);
+  const clamp = (v) => Math.min(430, Math.max(80, v));
+  const [bx, by] = [clamp(goal[2] + x - grab[0]), clamp(goal[3] + y - grab[1])];
+  goal[0] = Math.min(490, Math.max(22, goal[0] + bx - goal[2]));
+  goal[1] = Math.min(490, Math.max(22, goal[1] + by - goal[3]));
+  goal[2] = bx;
+  goal[3] = by;
+  grab = [x, y];
+  draw();
+});
+const release = () => {
+  if (!grab) return;
+  grab = null;
+  $("world").classList.remove("dragging");
+  reset("Custom goal set. Press Run to plan towards it.");
+};
+$("world").addEventListener("pointerup", release);
+$("world").addEventListener("pointercancel", release);
 
-  document.getElementById("btn-reset").onclick = () => {
-    running = false;
-    steps = 0;
-    state = PushT.createState(seed);
-    clearPlanView();
-    drawWorld();
-  };
-  document.getElementById("btn-step").onclick = () => stepPlan(false);
-  document.getElementById("btn-run").onclick = () => runLoop();
-  document.getElementById("btn-stop").onclick = () => {
-    running = false;
-  };
-
-  clearPlanView();
-  drawWorld();
-
-  try {
-    const wasmBytes = await fetch("jepa_pusht.wasm").then((r) => r.arrayBuffer());
-    const modelBytes = new Uint8Array(await fetch("smoke.jepa").then((r) => r.arrayBuffer()));
-    const { instance } = await WebAssembly.instantiate(wasmBytes, {});
-    wasm = instance.exports;
-    const modelPtr = writeBytes(modelBytes);
-    if (wasm.jepa_load(modelPtr, modelBytes.length) !== 0) {
-      throw new Error("failed to load smoke.jepa");
-    }
-    wasm.jepa_dealloc(modelPtr, modelBytes.length);
-    document.getElementById("runtime-label").textContent = "WASM ready";
-    document.getElementById("byte-count").textContent = formatBytes(wasm.jepa_model_bytes());
-  } catch (err) {
-    document.getElementById("runtime-label").textContent = "WASM unavailable";
-    document.getElementById("plan-hash").textContent = String(err);
-  }
-
-  function formatBytes(n) {
-    if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + " MB";
-    if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
-    return n + " B";
-  }
-})();
+// --- Start ------------------------------------------------------------------------------
+draw();
+drawChart();
+try {
+  [info, tasks] = await Promise.all([call("load"), fetch("tasks.json").then((r) => r.json())]);
+  $("bytes").textContent = `${(info.bytes / 1000).toFixed(0)} kB`;
+  $("futures").textContent = (info.samples * info.iters).toLocaleString("en-US");
+  await openTask(0);
+  for (const id of ["run", "next", "bench"]) $(id).disabled = false;
+  window.jepaDemo = { info, benchmark, ready: true };
+} catch (error) {
+  say(`The demo could not start: ${error.message}`);
+}

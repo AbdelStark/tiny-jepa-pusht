@@ -1,32 +1,30 @@
 [project]
 name = "jepa-pusht"
-version = "0.1.0"
-description = "Byte-scale JEPA world model for Push-T with bit-exact integer inference"
+version = "0.2.0"
+description = "A byte-scale JEPA world model for Push-T with bit-exact integer planning"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
+license = "MIT"
 dependencies = [
+  "matplotlib>=3.9",
   "numpy>=1.26",
-]
-
-[project.optional-dependencies]
-train = [
-  "torch>=2.2",
-  "huggingface_hub>=0.23",
-  "h5py>=3.10",
+  "opencv-python-headless>=4.9",
+  "pygame>=2.6",
+  "pymunk>=7,<8",
+  "stable-worldmodel==0.1.1",
+  "torch>=2.4",
+  "torchvision>=0.19",
   "transformers>=4.50,<5",
-]
-eval = [
-  "stable-worldmodel",
-]
-dev = [
-  "pytest>=8.0",
 ]
 
 [project.scripts]
 jepa-pusht = "jepa_pusht.cli:main"
 
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.12"]
+
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
@@ -35,12 +33,18 @@ include = ["jepa_pusht*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+filterwarnings = ["ignore:.*Casting input x to numpy array"]
 
-[tool.uv]
-extra-index-url = ["https://download.pytorch.org/whl/cpu"]
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "UP", "SIM", "RUF"]
+ignore = ["B905", "E501", "RUF001", "RUF002", "RUF003", "RUF005", "RUF012", "SIM115"]
 
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

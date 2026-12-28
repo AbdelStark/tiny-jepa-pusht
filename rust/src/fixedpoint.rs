@@ -1,68 +1,62 @@
-pub const ACT_MIN: i32 = -32768;
-pub const ACT_MAX: i32 = 32767;
-pub const ACTION_MIN: i32 = -32767;
-pub const ACTION_MAX: i32 = 32767;
+//! Scalar integer primitives. `python/jepa_pusht/fixedpoint.py` is the reference twin.
 
-pub fn sat_i16(value: i32) -> i32 {
-    if value > ACT_MAX {
-        ACT_MAX
-    } else if value < ACT_MIN {
-        ACT_MIN
-    } else {
-        value
-    }
+pub const ACT_MIN: i64 = -32768;
+pub const ACT_MAX: i64 = 32767;
+pub const ACTION_LIMIT: i64 = 32767;
+
+/// Requantization multipliers are below 2^24 and weights are at most 127 in magnitude,
+/// so for any layer with up to 2^16 inputs |acc| < 2^39 and `acc * mult` fits in i64.
+pub const MULT_BITS: u32 = 24;
+pub const MAX_FAN_IN: usize = 1 << 16;
+pub const MAX_SHIFT: i32 = 62;
+
+#[inline]
+pub fn sat_i16(value: i64) -> i16 {
+    value.clamp(ACT_MIN, ACT_MAX) as i16
 }
 
-pub fn sat_action(value: i32) -> i32 {
-    if value > ACTION_MAX {
-        ACTION_MAX
-    } else if value < ACTION_MIN {
-        ACTION_MIN
-    } else {
-        value
-    }
+#[inline]
+pub fn sat_action(value: i64) -> i16 {
+    value.clamp(-ACTION_LIMIT, ACTION_LIMIT) as i16
 }
 
-pub fn round_shift(product: i64, shift: u32) -> i64 {
+/// Right shift rounding to nearest, ties away from zero.
+#[inline]
+pub fn round_shift(value: i64, shift: u32) -> i64 {
     if shift == 0 {
-        return product;
+        return value;
     }
-    let rounding = 1i64 << (shift - 1);
-    if product >= 0 {
-        (product + rounding) >> shift
+    let half = 1i64 << (shift - 1);
+    if value >= 0 {
+        (value + half) >> shift
     } else {
-        -(((-product) + rounding) >> shift)
+        -((-value + half) >> shift)
     }
 }
 
-pub fn sat_i16_i64(value: i64) -> i32 {
-    if value > i64::from(ACT_MAX) {
-        ACT_MAX
-    } else if value < i64::from(ACT_MIN) {
-        ACT_MIN
+#[inline]
+pub fn requantize(acc: i64, mult: i32, shift: u32) -> i16 {
+    sat_i16(round_shift(acc * i64::from(mult), shift))
+}
+
+/// Division rounding to nearest, ties away from zero. `den` must be positive.
+#[inline]
+pub fn round_div(num: i64, den: i64) -> i64 {
+    if num >= 0 {
+        (num + den / 2) / den
     } else {
-        value as i32
+        -((-num + den / 2) / den)
     }
 }
 
-pub fn requantize(acc: i64, multiplier: i32, shift: u32) -> i32 {
-    sat_i16_i64(round_shift(acc * i64::from(multiplier), shift))
-}
-
-pub fn round_div(numerator: i64, denominator: i64) -> i64 {
-    if numerator >= 0 {
-        (numerator + denominator / 2) / denominator
-    } else {
-        -(((-numerator) + denominator / 2) / denominator)
-    }
-}
-
+/// Floor integer square root.
 pub fn isqrt(value: i64) -> i64 {
     if value <= 0 {
         return 0;
     }
-    let mut x = value;
-    let mut y = (x + 1) / 2;
+    // Newton's method from any start >= sqrt(value) decreases to the floor.
+    let mut x = value / 2 + 1;
+    let mut y = (x + value / x) / 2;
     while y < x {
         x = y;
         y = (x + value / x) / 2;
@@ -70,14 +64,31 @@ pub fn isqrt(value: i64) -> i64 {
     x
 }
 
-pub fn pixel_to_act(pixel: u8) -> i32 {
-    sat_i16((i32::from(pixel) - 128) << 8)
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-pub fn relu(value: i32) -> i32 {
-    if value > 0 {
-        value
-    } else {
-        0
+    #[test]
+    fn rounding_is_symmetric_with_ties_away_from_zero() {
+        assert_eq!([3, -3, 1, -1].map(|v| round_shift(v, 1)), [2, -2, 1, -1]);
+        assert_eq!([5, -5, 4].map(|v| round_div(v, 2)), [3, -3, 2]);
+    }
+
+    #[test]
+    fn worst_case_accumulator_does_not_overflow() {
+        let acc = (MAX_FAN_IN as i64) * 32768 * 127 + i64::from(i32::MAX);
+        assert!(acc.checked_mul((1 << MULT_BITS) - 1).is_some());
+        let half = 1i64 << (MAX_SHIFT - 1);
+        assert!((acc * ((1 << MULT_BITS) - 1)).checked_add(half).is_some());
+        assert_eq!(requantize(acc, (1 << MULT_BITS) - 1, 0), 32767);
+        assert_eq!(requantize(-acc, (1 << MULT_BITS) - 1, 0), -32768);
+    }
+
+    #[test]
+    fn isqrt_is_floor() {
+        for v in (0..5000).chain([i64::MAX, (1 << 40) - 1, 1 << 40]) {
+            let r = isqrt(v) as i128;
+            assert!(r * r <= v as i128 && (r + 1) * (r + 1) > v as i128, "{v}");
+        }
     }
 }

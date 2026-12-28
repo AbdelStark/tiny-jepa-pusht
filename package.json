@@ -1,0 +1,7 @@
+{
+  "name": "tiny-jepa-pusht",
+  "private": true,
+  "type": "module",
+  "description": "Test tooling for the browser demo. The demo itself has no dependencies.",
+  "devDependencies": { "playwright": "1.63.0" }
+}

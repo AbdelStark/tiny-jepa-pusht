@@ -1,0 +1,59 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: python/uv.lock
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: cd python && uv sync --frozen
+      - run: cd python && uv run --frozen ruff check . && uv run --frozen ruff format --check .
+      - run: make test-python
+      - name: Release gate
+        run: make gate
+      - name: README matches results/
+        run: cd python && uv run --frozen jepa-pusht report --check
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: cd rust && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
+      - run: make test-rust
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Committed runtime reproduces the golden plans
+        run: make parity
+      - name: A fresh build does too
+        run: rustup target add wasm32-unknown-unknown && make wasm parity
+      - run: npm ci && npx playwright install --with-deps chromium
+      - run: make e2e

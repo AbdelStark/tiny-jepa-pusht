@@ -1,6 +1,6 @@
 [package]
 name = "jepa_pusht"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Bit-exact integer JEPA encoder, predictor, and CEM planner for Push-T"
 license = "MIT"
@@ -21,6 +21,3 @@ lto = true
 codegen-units = 1
 panic = "abort"
 opt-level = 3
-
-[profile.release.package.jepa_pusht]
-opt-level = "s"

@@ -1,49 +1,36 @@
-from pathlib import Path
-
 import numpy as np
+import pytest
 
-from jepa_pusht.format import byte_accounting, load_jepa, parse_jepa
-from jepa_pusht.pack import pack_i4, unpack_i4
-from jepa_pusht.smoke import export_smoke
-from jepa_pusht.spec import LEWM_WEIGHTS_BYTES
-
-
-def test_int4_pack_roundtrip() -> None:
-    values = np.array([-8, -1, 0, 7, 3, -4], dtype=np.int8)
-    packed = pack_i4(values)
-    restored = unpack_i4(packed, values.size)
-    assert np.array_equal(restored, values)
+from jepa_pusht.format import I4, CemConfig, Tensor, _pack, _unpack, parse, serialize
+from tests.conftest import export_random
 
 
-def test_smoke_roundtrip(tmp_path: Path) -> None:
-    path = tmp_path / "smoke.jepa"
-    blob = export_smoke(str(path))
-    model = load_jepa(str(path))
-    assert model.raw == blob
-    assert model.header.is_smoke
-    assert model.header.latent_dim == 32
-    assert "enc.conv0.w" in model.tensors
-    parsed = parse_jepa(blob)
-    assert parsed.header.payload_sha256 == model.header.payload_sha256
+@pytest.mark.parametrize("count", [1, 2, 7, 64])
+def test_int4_packing_roundtrip(count):
+    values = np.random.default_rng(count).integers(-7, 8, count).astype(np.int8)
+    blob = _pack(Tensor(I4, values))
+    assert len(blob) == (count + 1) // 2
+    np.testing.assert_array_equal(_unpack(I4, (count,), blob), values)
 
 
-def test_honest_byte_accounting(tmp_path: Path) -> None:
-    path = tmp_path / "smoke.jepa"
-    export_smoke(str(path))
-    model = load_jepa(str(path))
-    accounting = byte_accounting(model)
-    assert accounting["deployed_bytes"] == path.stat().st_size
-    assert accounting["file_bytes"] == accounting["deployed_bytes"]
-    assert accounting["deployed_bytes"] * 100 < LEWM_WEIGHTS_BYTES
-    assert accounting["weight_bytes"] > 0
-    assert accounting["requant_bytes"] > 0
+@pytest.mark.parametrize("bits", [4, 8])
+def test_file_roundtrip(bits):
+    _, file = export_random(bits)
+    again = parse(serialize(file.header, file.tensors))
+    assert again.raw == file.raw and again.header == file.header
+    assert sum(v for k, v in file.byte_accounting().items() if k != "total") == len(file.raw)
 
 
-def test_int4_smaller_than_int8(tmp_path: Path) -> None:
-    int8_path = tmp_path / "int8.jepa"
-    int4_path = tmp_path / "int4.jepa"
-    export_smoke(str(int8_path), bits=8)
-    export_smoke(str(int4_path), bits=4)
-    assert int4_path.stat().st_size < int8_path.stat().st_size
-    model = load_jepa(str(int4_path))
-    assert model.header.is_int4
+def test_any_flipped_byte_is_detected():
+    _, file = export_random()
+    for at in np.linspace(0, len(file.raw) - 1, 60).astype(int):
+        raw = bytearray(file.raw)
+        raw[at] ^= 0x40
+        with pytest.raises(ValueError):
+            parse(bytes(raw))
+
+
+def test_planning_budget_can_be_replaced():
+    _, file = export_random()
+    changed = file.with_cem(CemConfig(64, 8, 5))
+    assert changed.header.cem.iters == 5 and changed.tensors.keys() == file.tensors.keys()
