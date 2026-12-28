@@ -2,8 +2,8 @@
 
 ## Source of intent
 
-The [project description](../../README.md) asks how small a visual world model
-can be while still planning in Push-T. [Architecture](../ARCHITECTURE.md)
+The [original brief](https://github.com/AbdelStark/tiny-jepa-pusht/blob/897e9d4f41281563e2ec67db4b9305e8845fdb8c/README.md)
+calls for a compact visual model that can plan pushes on two hosts. [Architecture](../ARCHITECTURE.md)
 commits to a student trained on teacher embeddings and to one integer graph.
 [Reproduction](../REPRODUCE.md) and the [checked-in recipe](../../python/configs/z96_int8.toml)
 identify the working path. Where the old quickstart describes a different

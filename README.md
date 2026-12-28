@@ -1,6 +1,6 @@
 # Tiny JEPA for Push-T
 
-[Run the planner](https://abdelstark.github.io/tiny-jepa-pusht/) · [Explore results and replays](https://abdelstark.github.io/tiny-jepa-pusht/evidence.html) · [Download v1.1.0](https://github.com/AbdelStark/tiny-jepa-pusht/releases/tag/v1.1.0) · [Model card](models/z96_motion.md)
+[Run the planner](https://abdelstark.github.io/tiny-jepa-pusht/) · [Explore results and replays](https://abdelstark.github.io/tiny-jepa-pusht/evidence.html) · [v1.1.0 video and downloads](https://github.com/AbdelStark/tiny-jepa-pusht/releases/tag/v1.1.0) · [Model card](models/z96_motion.md)
 
 Tiny JEPA is a **distilled, action-conditioned JEPA-style world model for
 simulated Push-T**. It sees two 64 × 64 RGB images, one of the starting

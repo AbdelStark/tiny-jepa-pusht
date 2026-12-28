@@ -18,7 +18,7 @@
     </nav>
     <main>
       <p id="loading" role="status">Verifying the evaluation and replays…</p>
-      <noscript>Interactive results need JavaScript. <a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/main/models/z96_motion.md">Read the model card.</a></noscript>
+      <noscript>Interactive results need JavaScript. <a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.1.0/models/z96_motion.md">Read the model card.</a></noscript>
       <div id="report" hidden>
         <header>
           <div class="summary">
@@ -110,7 +110,7 @@
           <h2 id="architecture">What the model learns</h2>
           <p>Tiny JEPA is a distilled, action-conditioned JEPA-style world model for simulated Push-T. It predicts future image features so the planner can compare possible pushes. It uses no pixel decoder or reward model.</p>
           <p>In v1.0, a convolutional student learns a projection of a frozen <a href="https://arxiv.org/abs/2603.19312">LeWM</a> teacher’s features. In v1.1, the encoder retains 94 visual targets and learns two coordinates whose change estimates the sum of relative motor commands. Fixed channels add the motor commands during rollout. The other 94 changes are learned.</p>
-          <p>An imitation head proposes 25 actions. The planner samples 300 candidates, retains 30 and repeats for 30 rounds. It ranks the final predicted features by their squared distance to the goal. Read the <a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/main/models/z96_motion.md">model card and training recipe</a>.</p>
+          <p>An imitation head proposes 25 actions. The planner samples 300 candidates, retains 30 and repeats for 30 rounds. It ranks the final predicted features by their squared distance to the goal. Read the <a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.1.0/models/z96_motion.md">model card and training recipe</a>.</p>
           <h3>How small is the model?</h3>
           <p>Each graph stores 173,794 coefficients including the proposal. Of those, 1,586 in v1.1 are fixed. The file takes 182,384 bytes, and the browser runtime adds 115,716 bytes. Smaller action-conditioned models exist for other tasks, including <a href="https://github.com/kashyin0810/latenttinker/blob/23b33d1a2964ab9649edbe8f9d3dca83f03bd1c6/src/core.js#L434-L477">LatentTinker</a> and <a href="https://github.com/ArtAndrew/tiny-jepa-lab/blob/26a85a0f5bfeaf7afd5aef42c54a08e2bcf5c6a0/artifacts/action_jepa/manifest.json">ORBIT</a>. These counts establish no Push-T size record.</p>
           <h3>What counts as success?</h3>
@@ -118,13 +118,13 @@
           <details>
             <summary>Selection rule and file digests</summary>
             <p>Development runs determined the model before scoring the additional episodes. The local rule required at least five percentage points of improvement, a positive interval lower limit and a gain when the T had to move. The 19 demonstration sources were held out of student training but had appeared in earlier evaluation. Teacher exposure is unknown.</p>
-            <p><a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/main/results/motion/benchmark.json">Ordered outcomes and local freeze record</a></p>
+            <p><a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.1.0/results/motion/benchmark.json">Ordered outcomes and local freeze record</a></p>
             <dl id="digests"></dl>
           </details>
         </section>
       </div>
     </main>
-    <footer><a href="./">Run the planner</a> · <a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/main/docs/REPRODUCE.md">Reproduce the results</a> · <a href="https://github.com/AbdelStark/tiny-jepa-pusht/releases">Releases</a></footer>
+    <footer><a href="./">Run the planner</a> · <a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.1.0/docs/REPRODUCE.md">Reproduce the results</a> · <a href="https://github.com/AbdelStark/tiny-jepa-pusht/releases/tag/v1.1.0">Video and downloads</a></footer>
     <script type="module" src="evidence.js"></script>
   </body>
 </html>
