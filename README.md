@@ -7,7 +7,7 @@ plans, predicts their latent trajectories, and selects a plan by distance
 to the encoded goal. The browser displays predictions beside a local
 physics rollout. A separate simulator scores the controller.
 
-[Specification](SPEC.md) · [Architecture](docs/ARCHITECTURE.md) · [Reproduction](docs/REPRODUCE.md) · [Work tracker](docs/roadmap/IMPLEMENTATION.md)
+[Specification](SPEC.md) · [Architecture](docs/ARCHITECTURE.md) · [Reproduction](docs/REPRODUCE.md) · [Work tracker](docs/roadmap/IMPLEMENTATION.md) · [Verification](docs/roadmap/VALIDATION.md)
 
 ## Local replay
 
