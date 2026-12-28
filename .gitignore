@@ -3,7 +3,6 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
-artifacts/
 .ruff_cache/
 dist/
 build/
@@ -15,9 +14,10 @@ rust/target/
 *.h5
 .stable-wm/
 checkpoints/
-runs/
+/runs/
 artifacts/
-web/node_modules/
+node_modules/
 .DS_Store
 *.wasm.map
 work/
+**/.mypy_cache/

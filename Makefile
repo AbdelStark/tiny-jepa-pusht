@@ -14,7 +14,9 @@ help: ## List targets
 	@grep -hE '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
 
 setup: ## Install the Python environment and the WASM target
-	cd python && uv sync --frozen
+	@echo 'Reference: Python 3.12.16, uv 0.14.0 and the pinned Rust toolchain'
+	cd python && uv lock --check && uv sync --frozen
+	cd python && uv run --frozen python -c "import imageio.v3, shapely.geometry, pygame, pymunk, cv2, torch, transformers"
 	rustup target add wasm32-unknown-unknown
 
 native: ## Build the native planner (cdylib and CLI)
@@ -43,8 +45,7 @@ parity: ## WASM reproduces the golden plans of the NumPy reference
 e2e: ## Drive the real page in Chromium (needs Playwright)
 	node tests/e2e.cjs
 
-check: lint test parity gate ## Everything CI runs, except the browser test
-	$(CLI) report --check
+check: lint test parity ## Offline development checks (release evidence has a separate gate)
 
 data: ## Download and verify the expert data and teacher (160 MB)
 	$(CLI) data
