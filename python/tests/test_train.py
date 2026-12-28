@@ -21,7 +21,7 @@ def write_labels(data: ExpertData, path) -> None:
     images = np.stack([to_student(render_state(env, s)) for s in data.state[rows]])
     mixing = np.random.default_rng(0).normal(size=(7, 192))
     latent = np.tanh((data.state[rows] / 256 - 1) @ mixing)
-    np.savez(path / "shard-000.npz", image=images, latent=latent.astype(np.float16),
+    np.savez(path / "expert-000.npz", image=images, latent=latent.astype(np.float16),
              episode=np.repeat(episodes, len(steps)), step=np.tile(steps, len(episodes)))  # fmt: skip
 
 

@@ -45,18 +45,31 @@ def cmd_data(args) -> None:
 def cmd_label(args) -> None:
     from jepa_pusht.labels import build_labels
 
-    build_labels(_data(args), args.work / "teacher", args.work / "labels", max_shards=args.shards)
+    build_labels(
+        _data(args),
+        args.work / "teacher",
+        args.work / "labels",
+        expert=args.expert,
+        augmented=args.augmented,
+    )
 
 
 def cmd_train(args) -> None:
     from jepa_pusht.train import LabelSet, TrainConfig, train
 
     config = TrainConfig.load(args.config)
-    labels = LabelSet(_data(args), args.work / "labels", args.shards)
+    labels = LabelSet(
+        _data(args), args.work / "labels", config.expert_shards, config.augmented_shards
+    )
     out = args.work / "runs" / config.name
     write_json(
         out / "manifest.json",
-        manifest(config=config.to_dict(), label_shards=labels.shards, frames=len(labels.image)),
+        manifest(
+            config=config.to_dict(),
+            expert_shards=labels.expert_shards,
+            augmented_shards=labels.augmented_shards,
+            frames=len(labels.image),
+        ),
     )
     train(config, labels, out)
 
@@ -68,7 +81,7 @@ def cmd_export(args) -> None:
 
     run = args.work / "runs" / args.name
     student, extra = load_checkpoint(run / "final.pt")
-    labels = LabelSet(_data(args), args.work / "labels", 2)
+    labels = LabelSet(_data(args), args.work / "labels", 2, 2)
     calibration = labels.train_starts[:: max(1, len(labels.train_starts) // 2048)]
     file = export_student(
         student,
@@ -224,10 +237,10 @@ def main(argv: list[str] | None = None) -> None:
 
     stage("data", cmd_data)
     p = stage("label", cmd_label)
-    p.add_argument("--shards", type=int)
+    p.add_argument("--expert", type=int, default=36, help="shards of recorded trajectories")
+    p.add_argument("--augmented", type=int, default=36, help="shards of transformed ones")
     p = stage("train", cmd_train)
     p.add_argument("config", type=Path)
-    p.add_argument("--shards", type=int)
     p = stage("export", cmd_export)
     p.add_argument("name")
     p.add_argument("--cem", type=int, nargs=3, default=(300, 30, 30), metavar=("N", "K", "ITERS"))

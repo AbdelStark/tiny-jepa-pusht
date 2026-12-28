@@ -1,0 +1,11 @@
+# int4 weights, finetuned from the main model's float checkpoint.
+name = "z96_int4"
+bits = 4
+qat_steps = 3000
+init_from = "../work/runs/z96_int8/float.pt"
+
+[student]
+latent_dim = 96
+channels = [16, 32, 48, 32]
+pred_hidden = 192
+prop_hidden = 64

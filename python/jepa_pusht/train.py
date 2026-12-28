@@ -44,6 +44,8 @@ class TrainConfig:
     weight_decay: float = 1e-4
     sigreg_weight: float = 0.09  # only used when target == "self"
     seed: int = 0
+    expert_shards: int = 36
+    augmented_shards: int = 36
     init_from: str = ""  # float checkpoint to start from; skips the float phase
 
     @classmethod
@@ -59,35 +61,47 @@ class TrainConfig:
 class LabelSet:
     """All label shards in memory, with block-aligned windows and a demo-level dev split."""
 
-    def __init__(self, data: ExpertData, label_dir: str | Path, max_shards: int | None = None):
-        paths = sorted(Path(label_dir).glob("shard-???.npz"))[:max_shards]
+    def __init__(
+        self,
+        data: ExpertData,
+        label_dir: str | Path,
+        expert: int | None = None,
+        augmented: int | None = None,
+    ):
+        root = Path(label_dir)
+        paths = sorted(root.glob("expert-???.npz"))[:expert]
+        extra = sorted(root.glob("augmented-???.npz"))[:augmented]
         if not paths:
             raise FileNotFoundError(f"no label shards in {label_dir}; run the label stage")
-        shards = [np.load(p) for p in paths]
-        self.shards = len(paths)
-        self.latent = np.concatenate([s["latent"] for s in shards]).astype(np.float32)
+        self.expert_shards, self.augmented_shards = len(paths), len(extra)
+        self.action_mean, self.action_std = data.action_stats()
+
+        shards = [np.load(p) for p in paths + extra]
         episode = np.concatenate([s["episode"] for s in shards])
         step = np.concatenate([s["step"] for s in shards])
+        self.latent = np.concatenate([s["latent"] for s in shards]).astype(np.float32)
+        self.block = np.zeros((len(step), ACTION_SPAN), np.float32)
         self.image = np.empty((len(step), *shards[0]["image"].shape[1:]), np.uint8)
+        # Trajectories are contiguous. Number them so that windows never cross a boundary.
+        trajectory = np.cumsum(np.diff(step, prepend=step[0]) != ACTION_BLOCK)
         at = 0
         for shard in shards:
-            block = shard["image"]
-            self.image[at : at + len(block)] = block
-            at += len(block)
+            here = slice(at, at + len(shard["step"]))
+            self.image[here] = shard["image"]
+            # A frame's block is valid only if the episode continues for a full block.
+            inside = step[here] + ACTION_BLOCK < data.length[episode[here]]
+            if "block" in shard:
+                raw = shard["block"][inside]
+            else:
+                rows = (data.offset[episode[here]] + step[here])[inside]
+                raw = data.action[rows[:, None] + np.arange(ACTION_BLOCK)]
+            actions = (raw - self.action_mean) / self.action_std
+            self.block[here][inside] = actions.reshape(-1, ACTION_SPAN)
+            at = here.stop
 
-        mean, std = data.action_stats()
-        self.action_mean, self.action_std = mean, std
-        rows = data.offset[episode] + step
-        window = rows[:, None] + np.arange(ACTION_BLOCK)
-        # A frame's block is valid only if the episode continues for a full block.
-        self.block = np.zeros((len(rows), ACTION_SPAN), np.float32)
-        inside = step + ACTION_BLOCK < data.length[episode]
-        actions = (data.action[window[inside]] - mean) / std
-        self.block[inside] = actions.reshape(-1, ACTION_SPAN)
-
-        last = np.arange(len(rows)) + HORIZON
-        ok = last < len(rows)
-        ok[ok] = episode[last[ok]] == episode[ok]
+        last = np.arange(len(step)) + HORIZON
+        ok = last < len(step)
+        ok[ok] = trajectory[last[ok]] == trajectory[ok]
         starts = np.flatnonzero(ok)
         dev = np.isin(data.demo[episode], data.dev_demos)
         self.dev_starts = starts[dev[starts]]
@@ -170,6 +184,7 @@ def train(
         student, _ = load_checkpoint(config.init_from)
     else:
         student = Student(config.student)
+    student.to(memory_format=torch.channels_last)
     target = None
     if distill:
         mean, basis, explained = labels.fit_projection(config.student.latent_dim)
@@ -190,7 +205,9 @@ def train(
         frames = index.ravel()
         if distill and config.extra_frames:
             frames = np.concatenate([frames, rng.choice(labels.train_frames, config.extra_frames)])
-        z = student.encode(torch.from_numpy(labels.image[frames]))
+        with torch.autocast("cpu", dtype=torch.bfloat16, enabled=student.convs[0].bits == 0):
+            z = student.encode(torch.from_numpy(labels.image[frames]))
+        z = z.float()
         n = index.size
         window = z[:n].view(len(starts), HORIZON + 1, -1)
         blocks = torch.from_numpy(labels.blocks_for(starts))

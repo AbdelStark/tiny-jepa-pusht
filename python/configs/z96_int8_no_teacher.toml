@@ -1,0 +1,12 @@
+# Ablation: no teacher. The same network trained as a JEPA from scratch, with SIGReg.
+name = "z96_int8_no_teacher"
+bits = 8
+steps = 16000
+qat_steps = 1500
+target = "self"
+
+[student]
+latent_dim = 96
+channels = [16, 32, 48, 32]
+pred_hidden = 192
+prop_hidden = 64

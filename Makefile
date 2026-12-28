@@ -50,7 +50,7 @@ data: ## Download and verify the expert data and teacher (160 MB)
 	$(CLI) data
 
 labels: ## Render frames and label them with the teacher (resumable)
-	$(CLI) label --shards $(or $(SHARDS),36)
+	$(CLI) label
 
 train: ## Train and quantize python/configs/$(MODEL).toml
 	$(CLI) train configs/$(MODEL).toml

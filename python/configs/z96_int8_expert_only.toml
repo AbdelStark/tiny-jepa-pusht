@@ -1,0 +1,12 @@
+# Ablation: recorded trajectories only, no symmetry augmentation.
+name = "z96_int8_expert_only"
+bits = 8
+steps = 16000
+qat_steps = 1500
+augmented_shards = 0
+
+[student]
+latent_dim = 96
+channels = [16, 32, 48, 32]
+pred_hidden = 192
+prop_hidden = 64
