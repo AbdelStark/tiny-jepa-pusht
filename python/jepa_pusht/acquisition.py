@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from jepa_pusht.errors import FileFailure, fail
+from jepa_pusht.errors import FileFailure, Invalid, fail
 from jepa_pusht.provenance import HASH, reservation, sha256_file, sibling
 
 
@@ -106,6 +106,10 @@ def fetch_verified(url: str, dest: Path, sha256: str, size: int) -> Path:
                 with sibling(dest) as tmp:
                     _receive(url, tmp, sha256, size, deadline)
                 return dest
+            except (ValueError, UnicodeError) as exc:
+                if isinstance(exc, Invalid):
+                    raise
+                raise FileFailure("E_FETCH", "response") from exc
             except FileFailure as exc:
                 if not exc.retryable or attempt == 2:
                     raise

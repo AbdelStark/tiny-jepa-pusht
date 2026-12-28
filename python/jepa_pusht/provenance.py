@@ -123,6 +123,16 @@ def resolve_output(root: Path, relative: str) -> Path:
     return path
 
 
+def seed_u64(value: object) -> int:
+    if (
+        not isinstance(value, str)
+        or not re.fullmatch(r"0|[1-9][0-9]{0,19}", value)
+        or int(value) >= 2**64
+    ):
+        fail("E_SCHEMA", "seed")
+    return int(value)
+
+
 def valid_name(value: str) -> str:
     if (
         not isinstance(value, str)
@@ -307,7 +317,7 @@ def reservation(path: Path) -> Iterator[None]:
 @contextmanager
 def sibling(path: Path) -> Iterator[Path]:
     """On success publish exactly the bytes fsynced in the same directory."""
-    if path.is_symlink():
+    if path.is_symlink() or (path.is_file() and path.stat().st_nlink > 1):
         fail("E_CONFIG", "symlink")
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".part", dir=path.parent)
@@ -447,7 +457,9 @@ def validate_manifest(value: Any) -> Manifest:
     ):
         fail("E_SCHEMA", "run")
     try:
-        datetime.strptime(data["created"], "%Y-%m-%dT%H:%M:%SZ")
+        parsed = datetime.strptime(data["created"], "%Y-%m-%dT%H:%M:%SZ")
+        if parsed.strftime("%Y-%m-%dT%H:%M:%SZ") != data["created"]:
+            fail("E_SCHEMA", "created")
     except ValueError as exc:
         raise Invalid("E_SCHEMA", "created") from exc
     checked_ref(data["settings"])
