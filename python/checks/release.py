@@ -189,6 +189,7 @@ def stage(root):
         exact(actual, record, "release")
         package.unpack_all(root, dest, assets, scratch / "final")
         validate_bundle(scratch / "final" / package.SITE, root=root, release=True)
+        audit(root, dest, digest)
         if parent.exists():
             exact(
                 verify_download(parent, record["version"], record["commit"], digest),
@@ -207,7 +208,7 @@ def audit(root, directory, digest):
     record = verify_download(directory, docs.versions(root), commit, digest)
     for item in source_refs(record):
         verify_ref(resolve_output(root, item["path"]), item)
-    exact((directory / NOTES).read_bytes(), (root / NOTES).read_bytes(), "notes")
+    require((directory / NOTES).read_bytes() == (root / NOTES).read_bytes(), "notes", "E_INTEGRITY")
     exact(record["target"], "aarch64-apple-darwin", "target")
     assets = package.sources(root)
     native = assets.pop(package.native_name())
