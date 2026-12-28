@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from collections.abc import Iterator
@@ -12,7 +13,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, TextIO
 
-from jepa_pusht.errors import fail
+from jepa_pusht.errors import CLEANUP_WARNING, fail
 from jepa_pusht.provenance import (
     Host,
     Manifest,
@@ -121,8 +122,8 @@ class Stage:
         code: str | None = None,
     ) -> None:
         # Only static, caller-selected status text and aggregate counts belong here.
-        safe = message.encode()[:512].decode(errors="ignore")
-        if any(c in safe for c in "/\\?@") or "://" in safe:
+        safe = message.encode(errors="replace")[:512].decode(errors="ignore")
+        if re.search(r"[^\w .,+-]|\b(?:bearer|password|token|authorization)\b", safe, re.I):
             safe = "detail omitted"
         send(
             self.stream,
@@ -199,7 +200,13 @@ class Stage:
     @contextmanager
     def active(self) -> Iterator[None]:
         token = _CURRENT.set(self)
+        warnings = CLEANUP_WARNING.set(self._cleanup_warning)
         try:
             yield
         finally:
+            CLEANUP_WARNING.reset(warnings)
             _CURRENT.reset(token)
+
+    def _cleanup_warning(self, code: str) -> None:
+        if self.run_id is not None:
+            self.emit("warning", "cleanup failed", code=code)

@@ -138,6 +138,20 @@ def test_failed_world_drains_resources(simulated_data, one, monkeypatch, error):
     assert closed == ["world", "policy"]
 
 
+def test_cleanup_failure_cannot_mask_an_incomplete_evaluation(simulated_data, one, monkeypatch):
+    world = ev._world(1)
+    monkeypatch.setattr(ev, "_world", lambda _: world)
+    monkeypatch.setattr(world, "evaluate", lambda **kw: {"episode_successes": []})
+
+    class BrokenClose(ev.ConstantPolicy):
+        def close(self):
+            raise OSError("private")
+
+    with pytest.raises(StageError, match="outcomes") as caught:
+        ev.evaluate(BrokenClose(), simulated_data, one)
+    assert caught.value.__notes__ == ["Cleanup also failed (E_IO)"]
+
+
 @pytest.mark.parametrize(
     "args",
     [

@@ -46,7 +46,8 @@ MODULE = "web/jepa_pusht.wasm"
 def tag(refname, version, *, protected, trusted):
     require(protected and trusted, "source", "E_GATE")
     require(
-        bool(re.fullmatch(r"1\.\d+\.\d+", version)) and refname == "refs/tags/v" + version,
+        bool(re.fullmatch(r"1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version))
+        and refname == "refs/tags/v" + version,
         "tag",
         "E_GATE",
     )

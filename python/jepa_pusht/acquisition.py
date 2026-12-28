@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from jepa_pusht.errors import FileFailure, Invalid, fail
+from jepa_pusht.errors import FileFailure, Invalid, fail, on_exit
 from jepa_pusht.provenance import HASH, reservation, sha256_file, sibling
 
 
@@ -47,47 +47,47 @@ def _receive(url: str, partial: Path, expected: str, size: int, deadline: float)
         host = parts.hostname
         ip = _public_address(host)
         conn = http.client.HTTPSConnection(host, timeout=_remaining(deadline))
-        try:
-            # Use the verified IP on the wire, and the original hostname for TLS and Host.
-            with socket.create_connection((ip, 443), timeout=_remaining(deadline)) as raw:
-                tls = ssl.create_default_context().wrap_socket(raw, server_hostname=host)
-                conn.sock = tls
-                target = parts.path or "/"
-                if parts.query:
-                    target += "?" + parts.query
-                conn.request("GET", target, headers={"Accept-Encoding": "identity"})
-                with conn.getresponse() as response:
-                    if response.status in (301, 302, 303, 307, 308):
-                        location = response.getheader("Location")
-                        if not location or redirects >= 5:
-                            fail("E_FETCH", "redirect")
-                        url = urljoin(url, location)
-                        continue
-                    if response.status != 200:
-                        transient = response.status == 429 or 500 <= response.status < 600
-                        raise FileFailure("E_FETCH", "http", transient=transient)
-                    length = response.getheader("Content-Length")
-                    if length is not None and int(length) != size:
-                        fail("E_INTEGRITY", "length")
-                    h = hashlib.sha256()
-                    seen = 0
-                    with partial.open("wb") as stream:
-                        while not response.isclosed():
-                            tls.settimeout(_remaining(deadline))
-                            chunk = response.read1(min(1 << 20, size - seen + 1))
-                            if not chunk:
-                                break
-                            seen += len(chunk)
-                            if seen > size:
-                                fail("E_INTEGRITY", "length")
-                            stream.write(chunk)
-                            h.update(chunk)
-                    if seen != size or h.hexdigest() != expected:
-                        fail("E_INTEGRITY", "digest")
-                    _remaining(deadline)
-                    return
-        finally:
-            conn.close()
+        # Use the verified IP on the wire, and the original hostname for TLS and Host.
+        with (
+            on_exit(conn.close),
+            socket.create_connection((ip, 443), timeout=_remaining(deadline)) as raw,
+        ):
+            tls = ssl.create_default_context().wrap_socket(raw, server_hostname=host)
+            conn.sock = tls
+            target = parts.path or "/"
+            if parts.query:
+                target += "?" + parts.query
+            conn.request("GET", target, headers={"Accept-Encoding": "identity"})
+            with conn.getresponse() as response:
+                if response.status in (301, 302, 303, 307, 308):
+                    location = response.getheader("Location")
+                    if not location or redirects >= 5:
+                        fail("E_FETCH", "redirect")
+                    url = urljoin(url, location)
+                    continue
+                if response.status != 200:
+                    transient = response.status == 429 or 500 <= response.status < 600
+                    raise FileFailure("E_FETCH", "http", transient=transient)
+                length = response.getheader("Content-Length")
+                if length is not None and int(length) != size:
+                    fail("E_INTEGRITY", "length")
+                h = hashlib.sha256()
+                seen = 0
+                with partial.open("wb") as stream:
+                    while not response.isclosed():
+                        tls.settimeout(_remaining(deadline))
+                        chunk = response.read1(min(1 << 20, size - seen + 1))
+                        if not chunk:
+                            break
+                        seen += len(chunk)
+                        if seen > size:
+                            fail("E_INTEGRITY", "length")
+                        stream.write(chunk)
+                        h.update(chunk)
+                if seen != size or h.hexdigest() != expected:
+                    fail("E_INTEGRITY", "digest")
+                _remaining(deadline)
+                return
 
 
 def fetch_verified(url: str, dest: Path, sha256: str, size: int) -> Path:

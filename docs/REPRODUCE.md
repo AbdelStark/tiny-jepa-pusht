@@ -88,6 +88,7 @@ make labels SHARDS=36
 make train MODEL=z96_int8 SHARDS=36
 (cd python && uv run --frozen python checks/replay_training.py --work ../work)
 make export MODEL=z96_int8
+(cd python && uv run --frozen python checks/replay_training.py --work ../work --export)
 (cd python && uv run --frozen jepa-pusht fixture)
 make parity evidence
 ```
@@ -192,6 +193,7 @@ for judging inference latency.
 | Resume through shard 36 | [Label manifest](../results/runs/5ca7b093a51ff1411cb054f1764382b18371520c963193e5c7890c7cd9adc139/manifest.json) | 5,205.46 | 1,262,190,592 |
 | Verify the complete prefix again | [Label settings](../results/runs/5ca7b093a51ff1411cb054f1764382b18371520c963193e5c7890c7cd9adc139/settings.json) | 3.32 | 574,406,656 |
 | Train and quantize | [c6ed428](https://github.com/AbdelStark/tiny-jepa-pusht/commit/c6ed4289c4e9426f4e4a3e9bd6ac3c5f1a572f00), [training manifest](../results/runs/8b81df9f3e9bc03dab036d9e4b77bb959afd313a9d20d6b2246711ff27ace3ca/manifest.json) | 658.55 | 4,693,131,264 |
+| Repeat from seed zero | Same clean training revision and 36 verified shards in another work directory | 679.41 | 4,548,837,376 |
 
 Times and peak RSS come from `/usr/bin/time -l` around each frozen CLI
 invocation. Run `make labels SHARDS=1` twice before `make labels SHARDS=36`
@@ -218,6 +220,51 @@ integrity validation. `make evidence` checks these receipts and the
 per-shard identities offline. To repeat checkpoint replay, supply the
 private arrays, projection and model files from a matching run. A loss
 on development windows does not measure success at controlling the block.
+
+### Independent training replay
+
+A second process on the same host started from the same seed and verified
+inputs in a fresh work directory. It recomputed the projection and all
+17,500 updates. The projection archive and both serialized checkpoints
+matched the first run byte for byte. All 40 float and 20 fused state tensors
+matched exactly, as did the 35 metric rows after removing only `sec`.
+Exporting the second final checkpoint produced the same 182,384 bytes and
+identical scale records. This is a repeatability check on one host. It
+provides no additional test observations.
+
+To repeat, use the same clean source revision for both runs. Copy only
+the verified `expert/`, `tasks/` and `labels/` trees to a fresh work
+directory. Set the global `--work` option for the second training command.
+Run `checks/replay_training.py` with each work directory and compare
+`projection.npz`, `float.pt` and `final.pt` under `runs/z96_int8/` with
+`cmp`. Compare parsed metric rows in order. A changed input, source or
+dependency lock requires a new run identity.
+
+### Export replay
+
+After export, `checks/replay_training.py --export` also validates the
+registry against the private training receipt. It rebuilds the graph from
+the saved final checkpoint and 2,048 calibration starts in the first two
+shards. It requires the same whole-file digest and complete scale record.
+It reads development data only for the following comparison.
+
+For each of 1,505 development starts, encode both endpoint images with
+the integer reference and native library. Require exact agreement on
+each vector and all six trajectory states. Round standardized expert
+actions to the nearest 1/8192, ties to even, saturate to ±32,767 units
+and give both graphs the same actions. Compare the integers in latent
+or action units against the fused, fake-quantized student. Clip the float
+proposal to ±4. Report `sqrt(sum(squared_error) / sum(squared_reference))`
+over each population. Zero reference energy requires exact agreement.
+These are descriptive errors. The [seeded tolerances](spec/07-testing-strategy.md#invariants-under-test)
+apply to controlled fixtures.
+
+On the repeated CPU export, all 3,010 endpoint encodings and 1,505
+five-block trajectories matched between integer implementations. Relative
+RMS errors against the saved fused student were 0.000395 for the encoder,
+0.000617 for all predicted steps together, 0.000776 at step five and
+0.000460 for the proposal. These errors measure conversion fidelity and
+do not assess closed-loop task performance.
 
 ## Reading measurements
 
@@ -365,10 +412,43 @@ the exact version or digest. Do not ship the input weights, raw data or
 private checkpoints. Q1 and Q2 in [the delivery RFC](rfcs/RFC-0012-delivery.md#open-questions)
 remain release conditions until reviewed.
 
-Use a protected, immutable version tag only after review. Rehearse the
-read-only workflow before manual publication. Download the final archives
-into an empty directory, verify the checksums and replay the installed
-fixture before approving the separate static deployment. Publish only verified
-archive contents. If rollback is necessary restore the complete previous
-verified site. When no earlier release exists, withdraw the page and post a
-redacted advisory. Keep the affected tag and evidence for investigation.
+### Release checklist
+
+1. Confirm the full [measurement sequence](#measurement-order), gate, table,
+   figure and card in a clean clone with no private data. Preserve producer
+   history and record the freeze commit. Never select a new candidate from
+   a test result. Complete review of changed evidence and vectors.
+2. In a clean build directory update the version in `python/pyproject.toml`,
+   `python/jepa_pusht/__init__.py`, `rust/Cargo.toml`, `CITATION.cff` and both
+   package locks. Add the matching version heading and release notes to
+   `CHANGELOG.md`. Review a lock diff restricted to the two local package
+   entries. Commit this revision before rebuilding the runtime receipt.
+3. Rebuild with `make setup native wasm`. Check the original and new
+   vectors, update the inventory for the exact distributed bytes including
+   the crate lock, and record Q2. Regenerate the bundle from the same
+   measured graph. Withhold distribution if any required review is missing.
+   Commit the checked module and bundle together.
+4. Collect [paired timings](#timing) on the final build and submit the
+   complete records for Q1. In a local version-only rehearsal the native
+   library hash changed while all tested plan fields and the module bytes
+   stayed equal. Do not copy timing approval across a version change.
+5. Provision a trusted, isolated release runner matching the timing host.
+   Restrict creation, deletion and updates of `v1.*` tags. Require independent
+   approval for the verification, publication and deployment environments.
+   Check the [verification workflow](../.github/workflows/release.yml) has
+   read-only source access and grants publication only to its final job.
+6. Run `make release-check` on the reviewed release commit. With a protected
+   tag pointing to that commit on main history, rehearse verification with
+   `publish` disabled. Compare the manifest against the review and keep the
+   digest of `SHA256SUMS` separately. For manual publication verify the new
+   job's digest before approving its write step. Never move or reuse a tag.
+7. Download to an empty directory. Verify the separately recorded digest,
+   check each listed file, replay the installed smoke vector and check the
+   model, module and task hashes. Retain the whole site and its checksum
+   reference. Record the release URL and rollback location before closure.
+8. The [site workflow](../.github/workflows/pages.yml) runs separately.
+   Select `deploy` with the reviewed tag and its checksum digest. To roll
+   back, select `restore` on the previous verified tag with its own digest.
+   Confirm the full directory and six-task replay. Without a verified prior
+   release select `withdraw` on main and confirm a noninteractive page.
+   Preserve the affected tag and evidence and follow [private reporting](../SECURITY.md#private-reporting).

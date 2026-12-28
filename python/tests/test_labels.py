@@ -1,11 +1,13 @@
 import copy
+from concurrent.futures import Future
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 import torch
 
-from jepa_pusht import labels, teacher
+from jepa_pusht import labels, provenance, teacher
 from jepa_pusht.data import Episodes
 from jepa_pusht.errors import StageError
 from jepa_pusht.provenance import ref, write_json
@@ -129,6 +131,40 @@ def test_corrupt_storage(simulated_data, tmp_path):
         write_json(path.with_suffix(".json"), header)
         with pytest.raises(StageError, match=r"E_(DATA|LIMIT)"):
             labels.read_shard(data, tmp_path, 0, plan)
+
+
+def test_standard_run_requires_resources(tmp_path, monkeypatch):
+    usage = Mock(free=8 << 30)
+    monkeypatch.setattr(provenance.shutil, "disk_usage", lambda _: usage)
+    memory = {"SC_PHYS_PAGES": 1 << 22, "SC_PAGE_SIZE": 4096}
+    monkeypatch.setattr(provenance.os, "sysconf", memory.__getitem__)
+    provenance.preflight(tmp_path)
+    usage.free -= 1
+    with pytest.raises(StageError, match=r"E_LIMIT.*scratch"):
+        provenance.preflight(tmp_path)
+    usage.free += 1
+    memory["SC_PHYS_PAGES"] -= 1
+    with pytest.raises(StageError, match=r"E_LIMIT.*ram"):
+        provenance.preflight(tmp_path)
+
+
+def test_failed_renderer_cancels_pending_work(simulated_data):
+    first, second = Future(), Future()
+    first.set_exception(RuntimeError("private render detail"))
+    pool = Mock()
+    pool.submit.side_effect = [first, second]
+    plan = labels.plan_shards(simulated_data)[0]
+    with pytest.raises(StageError, match="E_WORKER") as error:
+        next(labels._batches(simulated_data, plan, pool, 1))
+    assert "private" not in str(error.value)
+    assert pool.submit.call_count == 2 and second.cancelled()
+
+
+def test_mismatched_render_counts_are_rejected(simulated_data, monkeypatch):
+    batch = (np.zeros((2, 224, 224, 3), np.uint8), np.zeros((1, 64, 64, 3), np.uint8))
+    monkeypatch.setattr(labels, "_batches", lambda *_: iter([batch]))
+    with pytest.raises(StageError, match=r"E_DATA.*frames"):
+        labels._infer(simulated_data, None, None, None, 1)
 
 
 def test_ordered_workers_and_resume(simulated_data, tmp_path, monkeypatch):

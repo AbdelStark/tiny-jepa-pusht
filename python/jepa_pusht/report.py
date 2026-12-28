@@ -92,13 +92,14 @@ def table(decision: Decision, rows: Rows) -> str:
 
 
 def figure(rows: Rows) -> bytes:
-    from matplotlib import rc_context
+    from matplotlib import rc_context, rcParamsDefault
     from matplotlib.backends.backend_svg import FigureCanvasSVG
     from matplotlib.figure import Figure
 
     colors = {"no-op": "#565d63", MODEL: "#005d83", "teacher": "#a54b04"}
     with rc_context(
         {
+            **rcParamsDefault,
             "svg.hashsalt": PROTOCOL,
             "svg.fonttype": "path",
             "font.family": "DejaVu Sans",
@@ -155,7 +156,7 @@ def figure(rows: Rows) -> bytes:
             },
         )
         fig.clear()
-        return buf.getvalue()
+        return b"\n".join(line.rstrip() for line in buf.getvalue().split(b"\n"))
 
 
 def render(root: Path, *, check: bool) -> list[Ref]:

@@ -13,14 +13,14 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path, PurePosixPath
 from typing import Any, TypedDict, cast
 
 from jepa_pusht import __version__
-from jepa_pusht.errors import ExecutionError, Invalid, fail
+from jepa_pusht.errors import ExecutionError, Invalid, fail, on_exit
 
 PACKAGES = (
     "torch",
@@ -285,13 +285,12 @@ def sync_dir(path: Path) -> None:
         import errno
 
         fd = os.open(path, os.O_RDONLY)
-        try:
-            os.fsync(fd)
-        except OSError as exc:
-            if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
-                raise
-        finally:
-            os.close(fd)
+        with on_exit(lambda: os.close(fd)):
+            try:
+                os.fsync(fd)
+            except OSError as exc:
+                if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
+                    raise
 
 
 @contextmanager
@@ -302,16 +301,10 @@ def reservation(path: Path) -> Iterator[None]:
         file = lock.open("x")
     except FileExistsError as exc:
         raise ExecutionError("E_BUSY", "lock") from exc
-    try:
+    with on_exit(lock.unlink):
         with file:
             file.write(f"{os.getpid()}\n")
         yield
-    finally:
-        if sys.exc_info()[0] is None:
-            lock.unlink()
-        else:
-            with suppress(OSError):
-                lock.unlink()
 
 
 @contextmanager
@@ -323,15 +316,12 @@ def sibling(path: Path) -> Iterator[Path]:
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".part", dir=path.parent)
     os.close(fd)
     partial = Path(tmp)
-    try:
+    with on_exit(lambda: partial.unlink(missing_ok=True)):
         yield partial
         with partial.open("rb") as fp:
             os.fsync(fp.fileno())
         os.replace(partial, path)
         sync_dir(path.parent)
-    finally:
-        with suppress(OSError):
-            partial.unlink()
 
 
 def write_bytes(path: Path, raw: bytes, *, replace: bool = True) -> None:
@@ -365,13 +355,10 @@ def new_directory(path: Path) -> Iterator[Path]:
         if path.exists() or path.is_symlink():
             fail("E_BUSY", "directory")
         tmp = Path(tempfile.mkdtemp(prefix=f".{path.name}.", dir=path.parent))
-        try:
+        with on_exit(lambda: shutil.rmtree(tmp) if tmp.exists() else None):
             yield tmp
             os.rename(tmp, path)
             sync_dir(path.parent)
-        finally:
-            if tmp.exists():
-                shutil.rmtree(tmp, ignore_errors=True)
 
 
 def git_state(root: Path) -> tuple[str, bool]:
