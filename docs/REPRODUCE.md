@@ -295,6 +295,13 @@ export JEPA_NATIVE_LIB="$LIB"
 jepa-pusht --help
 ```
 
+On macOS the [target configuration](../rust/.cargo/config.toml) sets the
+library install name to `@rpath/libjepa_pusht.dylib`. Link C clients with
+a search path for the unpacked library. Build from the repository's `rust/`
+directory to pick up that configuration. Compiler-generated executable
+identifiers and signatures can differ across build directories. Always
+verify the digest of the distributed archive.
+
 Run the [minimal replay](spec/02-public-api.md#minimal-replay) with the
 unpacked smoke graph path. The Python archive provides no shared library.
 An install supports planner imports and help. Run the research CLI in a

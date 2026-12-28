@@ -1,0 +1,3 @@
+# Keep the C library relocatable without adding a host build script to the Wasm dependency graph.
+[target.'cfg(target_os = "macos")']
+rustflags = ["-C", "link-arg=-Wl,-install_name,@rpath/libjepa_pusht.dylib"]

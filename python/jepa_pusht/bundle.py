@@ -45,7 +45,7 @@ FILES = {"model": "model.jepa", "module": "jepa_pusht.wasm", "tasks": "tasks.jso
 LIMITS = {"model": MAX_FILE, "module": 160 << 10, "tasks": 64 << 10}
 RUNTIME_SOURCES = (
     "rust/src",
-    "rust/build.rs",
+    "rust/.cargo/config.toml",
     "rust/Cargo.toml",
     "rust/Cargo.lock",
     "rust-toolchain.toml",

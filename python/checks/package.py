@@ -137,7 +137,6 @@ def sources(root):
     rust = [
         "Cargo.toml",
         "Cargo.lock",
-        "build.rs",
         "include/jepa_pusht.h",
         "tests/random.jepa",
         *[f"src/{m}.rs" for m in RUST],
@@ -160,6 +159,7 @@ def sources(root):
         "python/pyproject.toml",
         "python/configs/z96_int8.toml",
         "rust-toolchain.toml",
+        "rust/.cargo/config.toml",
         "rust/Cargo.toml",
     ):
         documentation[name] = get(name)
