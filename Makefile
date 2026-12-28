@@ -7,7 +7,7 @@ MODEL ?= z96_int8
 TASKS ?= official
 WASM := rust/target/wasm32-unknown-unknown/release/jepa_pusht.wasm
 
-.PHONY: help setup native wasm lint types abi test test-python test-rust parity e2e evidence check \
+.PHONY: help setup native wasm lint types abi test test-python test-rust parity e2e evidence check bench \
         data labels train export eval demo gate report serve
 
 help: ## List targets
@@ -55,6 +55,9 @@ parity: native ## Compare full plan records on all hosts and reject malformed gr
 
 e2e: ## Drive the real page in Chromium (needs Playwright)
 	node tests/e2e.cjs
+
+bench: native ## Time the fixed control and any registered candidate in fresh processes
+	$(RUN) python -m checks.bench
 
 evidence: ## Validate present research records, including partial candidates
 	$(RUN) python checks/evidence.py
