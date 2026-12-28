@@ -1,99 +1,185 @@
-# Byte-scale JEPA Push-T world model
+# A Push-T world model in 287 kB
 
-A compact Joint-Embedding Predictive Architecture (JEPA) student for Push-T, exported to a self-describing `.jepa` file and planned with a **bit-exact integer Cross-Entropy Method (CEM)** in native Rust and in the browser through WebAssembly.
+[LeWorldModel](https://arxiv.org/abs/2603.19312) (LeWM) learns to push a T-shaped block to a goal
+pose from raw pixels, by imagining futures in a latent space. This repository distills its 72 MB
+public checkpoint into a 287 kB integer network, and plans with it in about 10 ms on a CPU, natively
+or in a browser tab.
 
-The teacher is the public LeWorldModel checkpoint [`quentinll/lewm-pusht`](https://huggingface.co/quentinll/lewm-pusht) (`weights.pt`, **72,290,721 bytes**). Distillation, quantization-aware training, and the official 50-step Push-T evaluation are implemented here. **Measured distilled success rates are not reported until that GPU run finishes.**
+- **It works on scenes it has not seen.** The student solves 404 of 500 tasks (80.8%) drawn from
+  human demonstrations that were held out of its training.
+- **It is measured in the official simulator**, with the LeWM task protocol and on real data.
+- **Its plans are bit-identical** in NumPy, native Rust and WebAssembly. No floating point is
+  involved between the input pixels and the plan.
+- **It needs no GPU.** Labelling, training and evaluation ran on 4 virtual CPU cores.
 
-## Published baselines
+![The browser demo: simulator on the left, the model's inputs and latent forecast on the right](docs/figures/demo.png)
 
-These numbers come from `stable-worldmodel` `docs/baselines.md` and the LeWM paper. They are published reference scores under a fixed 50-step budget, not measurements from this repository.
+## Results
 
-| Model | Push-T success | Deployed size | Status |
-| --- | ---: | ---: | --- |
-| LeWM (`quentinll/lewm-pusht`) | 96% | 72.3 MB | published baseline |
-| PLDM | 78% | — | published baseline |
-| DINO-WM | 74% | — | published baseline |
-| Distilled student, latent 16, int8 | `[pending GPU run]` | `[pending GPU run]` | not measured |
-| Distilled student, latent 32, int8 | `[pending GPU run]` | `[pending GPU run]` | not measured |
-| Distilled student, latent 64, int8 | `[pending GPU run]` | `[pending GPU run]` | not measured |
-| Distilled student, latent 32, int4 | `[pending GPU run]` | `[pending GPU run]` | not measured |
+<!-- BEGIN results -->
+| System | Size | Official, 50 tasks | Held-out demos | Median plan |
+| --- | ---: | ---: | ---: | ---: |
+| **Student, base int8** | 287 kB | 84.0% (42/50) [71, 92] | 80.8% (404/500) [77, 84] | 8 ms |
+| Student, base int4 | 149 kB | 78.0% (39/50) [65, 87] | 73.8% (369/500) [70, 77] | 10 ms |
+| Student, small int8 | 182 kB | 82.0% (41/50) [69, 90] | 69.8% (349/500) [66, 74] | 7 ms |
+| Student, base int8, LeWM schedule | 287 kB | 84.0% (42/50) [71, 92] | 61.8% (309/500) [57, 66] | 13 ms |
+| Do nothing | – | 0.0% (0/50) [0, 7] | 0.2% (1/500) [0, 1] | – |
+| Replay the recorded human actions | – | 100.0% (50/50) [93, 100] | 99.6% (498/500) [99, 100] | – |
+<!-- END results -->
 
-Independent reproductions of the released LeWM checkpoint have reported lower Push-T scores than the paper table. This repo treats 96% as the published figure and leaves a measured teacher rerun to the GPU runbook.
+Brackets are 95% Wilson intervals. Each task starts from a recorded state and asks for the state 25
+steps later. It counts as solved if, within 50 steps, the pusher and block come within 20 px of the
+goal and the block within 20°. *Official* is the 50-task draw of LeWM's evaluation script. *Held-out*
+tasks come from 19 demonstrations that the student never saw. Latency is per plan with four plans
+running in parallel on 4 vCPUs.
 
-## What ships today
+The LeWM paper reports 96.0 ± 2.8% for the teacher on Push-T. A rerun of its checkpoint in this
+evaluator is in progress and will be added to the table.
 
-- Python training, distillation, QAT, export, Wilson/bootstrap metrics, and a Pareto runner
-- Integer encoder, residual dynamics predictor, optional proposal net, and deterministic CEM
-- Native Rust planner and the same planner compiled to `wasm32-unknown-unknown`
-- Browser split-screen demo with a clearly labeled **untuned smoke** `.jepa` fixture
-- Bit-exact parity check: Python integer reference = native Rust = WASM, same action bytes and SHA-256 plan hash
+![Success on held-out demonstrations for every variant](docs/figures/success.svg)
 
-The smoke fixture exists so the demo and parity tests run before any GPU job. It is not a trained controller.
+### What mattered
 
-## Architecture
+Each row changes one thing and compares outcomes on the same 500 held-out tasks (exact McNemar test).
+
+<!-- BEGIN ablations -->
+| Change | Before | After | Tasks gained / lost | p |
+| --- | ---: | ---: | ---: | ---: |
+| Drop symmetry augmentation | 70% | 50% | +42 / −141 | < 0.001 |
+| Drop the teacher, train from scratch | 70% | 8% | +3 / −313 | < 0.001 |
+| Small network instead of base | 81% | 70% | +35 / −90 | < 0.001 |
+| int4 weights instead of int8 | 81% | 74% | +30 / −65 | < 0.001 |
+| Plan once per 25 steps, as LeWM does | 81% | 62% | +21 / −116 | < 0.001 |
+| Drop the proposal network | 81% | 70% | +34 / −87 | < 0.001 |
+| Proposal network only, no search | 81% | 53% | +27 / −164 | < 0.001 |
+<!-- END ablations -->
+
+**Symmetry augmentation.** The dataset has 18,685 episodes but only 185 human demonstrations. Each is
+replayed about 100 times with noise, always from the same start state. Away from the walls, Push-T
+does not care if the whole scene is rotated, mirrored or shifted, so every trajectory can be moved to
+a new place, re-rendered and labelled by the teacher. The moved actions replay in the simulator as
+accurately as the originals (median block error 0.38 px against 0.36 px over 25 steps).
+
+**A fixed arrival time.** Replanning every five steps helps only if the horizon shrinks as the
+deadline approaches. In a pilot on 200 dev tasks with the small
+model, replanning with a constant 25-step horizon cut success
+from 54% to 20%: the planner always expects to arrive 25 steps from now, so the pusher never does.
+Here each replan refines the unexecuted rest of the previous plan.
+
+**The teacher.** The same network trained from scratch with LeWM's own loss mostly fails. That run
+reused the distillation hyperparameters and was not tuned, so read it as "distillation is far easier
+at this budget", not as a limit of small JEPAs.
+
+**Search budget did not matter**, within the resolution of 200 dev tasks. LeWM's budget is the last
+row. The shipped model uses the first, the cheapest.
+
+<!-- BEGIN budget -->
+| Samples × iterations | Elites | Rollouts | Dev success | Median plan |
+| --- | ---: | ---: | ---: | ---: |
+| 64 × 3 | 8 | 192 | 78.0% (156/200) [72, 83] | 8 ms |
+| 100 × 5 | 10 | 500 | 74.5% (149/200) [68, 80] | 18 ms |
+| 100 × 10 | 10 | 1,000 | 76.5% (153/200) [70, 82] | 35 ms |
+| 300 × 5 | 30 | 1,500 | 77.5% (155/200) [71, 83] | 53 ms |
+| 300 × 10 | 30 | 3,000 | 76.5% (153/200) [70, 82] | 104 ms |
+| 300 × 30 | 30 | 9,000 | 74.0% (148/200) [68, 80] | 336 ms |
+<!-- END budget -->
+
+## Method
 
 ```
-pixels 64x64x3
-    │
-    ▼
-tiny conv encoder ──► latent z  (16 / 32 / 64)
-    │                      │
-    │                      ▼
-    │              residual MLP predictor  z' = z + f(z, action block)
-    │                      │
-    └──── goal encoder ────┤
-                           ▼
-                 integer CEM  (fixed seed, elite tie-break by index)
-                           │
-                           ▼
-                 action plan + SHA-256 hash
+expert states ─► official renderer ─► 224 px ─► LeWM encoder ─► 192-D latent ─► top-96 PCA ─┐
+                              └─────► 64 px ──► student ◄───────── regression targets ◄─────┘
 ```
 
-Teacher training uses a ViT-Tiny encoder and a 6-layer transformer predictor with 192-D latents. The student replaces that stack with a convolutional encoder and a compact predictor so the deployed artifact can be quantized and executed without floating-point arithmetic.
+1. **Targets that preserve the planner's cost.** LeWM scores a plan by squared distance between
+   latents. The student regresses the teacher's latents projected on their top 96 principal
+   directions. The projection is orthonormal and keeps 99% of the variance, so distances survive.
+2. **Dynamics from real futures.** The predictor is trained to land on the teacher's encoding of
+   frames that actually happened, one to five action blocks ahead. The teacher's own predictor is
+   never imitated.
+3. **A learned first guess.** A small network proposes a plan from the current and goal latents. The
+   search starts there.
+4. **Integers only.** Weights are 8-bit after a short quantization-aware phase, activations 16-bit.
+   The cross-entropy search, its random numbers and its tie-breaking are integer too.
 
-## Quickstart
+The student is four strided convolutions, a residual MLP predictor and the proposal network.
+[Architecture](docs/ARCHITECTURE.md) and the [file format](docs/FORMAT.md) are documented separately.
+
+## Try it
 
 ```bash
-# Python integer reference and unit tests
-cd python
-uv sync --extra dev --extra train
-uv run pytest
-
-# Smoke fixture used by the demo and parity tests
-uv run python scripts/export_smoke.py
-
-# Rust tests, native planner, WASM build
-cd ../rust
-cargo test
-cargo build --release
-rustup target add wasm32-unknown-unknown
-cargo build --release --target wasm32-unknown-unknown
-cp target/wasm32-unknown-unknown/release/jepa_pusht.wasm ../web/jepa_pusht.wasm
-
-# Python vs Rust vs WASM bit-exact check
-cd ..
-python3 python/scripts/parity_check.py
-
-# Browser demo
-python3 -m http.server 8080 --directory web
+make serve          # http://localhost:8080, needs only Python
 ```
 
-One-shot local verification: `bash scripts/build.sh`.
+The page runs the simulator, renderer and planner in a Web Worker, with no server and no
+dependencies. Drag the outlined T to set your own goal, or run the benchmark. The runtime is a
+109 kB WASM file, not counted in the model size.
 
-## Repository layout
+From Python, after `make setup native`:
 
+```python
+from jepa_pusht.format import load
+from jepa_pusht.native import NativeModel
+
+model = NativeModel(load("models/base_int8.jepa"))
+plan, actions = model.plan(observation, goal, seed=0)   # two 64x64x3 uint8 images
+print(plan.hash, actions.shape)                         # 25 (dx, dy) actions
 ```
-python/     training, distillation, QAT, export, integer reference, eval
-rust/       bit-exact integer planner, native CLI, WASM FFI
-web/        split-screen Push-T demo
-docs/       fixed-point math, byte format, GPU runbook
-fixtures/   smoke .jepa weights
+
+## Reproduce it
+
+```bash
+make setup native
+make data labels          # 160 MB of verified downloads, then a bit over an hour of labelling
+make train export         # about an hour for the base model
+make eval TASKS=test
+make report               # rebuilds every table and the results figure from results/
 ```
 
-## Honest accounting
+[docs/REPRODUCE.md](docs/REPRODUCE.md) covers the details. Engineering safeguards:
 
-`deployed_bytes` is the full `.jepa` file: header, planner metadata, tensor directory, packed weights, and requantization parameters. The WASM runtime is reported separately and is not folded into the model-size claim.
+- Data and teacher are pinned by revision and SHA-256; dependencies by lockfiles.
+- The split is by human demonstration, not by episode. Test demonstrations are never rendered during
+  labelling. The planning budget and schedule were chosen on 9 separate dev demonstrations.
+- Every model and result file records its commit, package versions, CPU and model hash.
+- CI checks lint, unit tests, cross-runtime golden plans, the page in Chromium, a
+  [release gate](models/gate.json) on size and success, and that this README matches `results/`.
 
-## Next GPU step
+## Limitations
 
-Follow [`docs/GPU_RUNBOOK.md`](docs/GPU_RUNBOOK.md) to rerun the teacher baseline and the distillation / QAT Pareto sweep on one GPU, then copy the trained `.jepa` into `web/`.
+- **The teacher has an advantage on held-out tasks.** Its checkpoint was trained on the full dataset,
+  including the demonstrations held out here. The student also inherits its latent space, so the
+  teacher's exposure reaches the student indirectly.
+- **Official tasks overlap training.** 47 of the 50 official tasks come from demonstrations in the
+  student's train or dev sets. The held-out column is the one to trust for generalization.
+- **Frames are re-rendered.** The evaluator draws start and goal images from the stored states instead
+  of reading the dataset's compressed frames. They differ by about 0.3 grey levels on average.
+- **Action statistics use the whole dataset**, held-out demonstrations included, as LeWM's do.
+- **One training seed.** The intervals cover task sampling, not training variance.
+- **Short horizon, one task.** Goals are 25 steps away. Longer goals, other blocks, other
+  backgrounds and real images are untested.
+- **The demo simulator is a port.** Reported results use the official simulator. On 200 dev tasks the
+  port solved 159 and the official simulator 156.
+
+## Repository
+
+| Path | Contents |
+| --- | --- |
+| `python/` | data, labelling, training, export, NumPy reference, evaluation |
+| `rust/` | integer planner and simulator port, built natively and for WASM |
+| `web/` | browser demo |
+| `models/`, `results/` | released files, their records, and per-task outcomes |
+| `tests/` | cross-runtime and browser tests |
+
+## Credits
+
+This work builds on [LeWorldModel](https://arxiv.org/abs/2603.19312) (Maes, Le Lidec, Scieur, LeCun and
+Balestriero, 2026) and its [checkpoint](https://huggingface.co/quentinll/lewm-pusht), on
+[stable-worldmodel](https://github.com/galilai-group/stable-worldmodel) for the simulator and
+evaluation, and on [Diffusion Policy](https://arxiv.org/abs/2303.04137) (Chi et al., 2023) for the
+human demonstrations. States and actions come from the
+[64 px redistribution](https://huggingface.co/datasets/JU9999/lewm_pusht_64px) of LeWM's dataset. The
+from-scratch ablation uses SIGReg from [LeJEPA](https://arxiv.org/abs/2511.08544) (Balestriero and
+LeCun, 2025). The simulator port follows [Chipmunk2D](https://chipmunk-physics.net) (MIT).
+
+Code is released under the [MIT license](LICENSE).

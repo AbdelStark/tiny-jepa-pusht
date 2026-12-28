@@ -3,7 +3,8 @@
 SHELL := bash
 RUN := cd python && uv run --frozen
 CLI := $(RUN) jepa-pusht
-MODEL ?= z96_int8
+MODEL ?= base_int8
+CEM ?= 64 8 3
 TASKS ?= official
 WASM := rust/target/wasm32-unknown-unknown/release/jepa_pusht.wasm
 
@@ -56,7 +57,7 @@ train: ## Train and quantize python/configs/$(MODEL).toml
 	$(CLI) train configs/$(MODEL).toml
 
 export: ## Write models/$(MODEL).jepa
-	$(CLI) export $(MODEL) $(if $(CEM),--cem $(CEM))
+	$(CLI) export $(MODEL) --cem $(CEM)
 
 eval: native ## Closed-loop evaluation: MODEL=<name|teacher|no-op> TASKS=<official|dev|test>
 	$(CLI) eval $(MODEL) --tasks $(TASKS)

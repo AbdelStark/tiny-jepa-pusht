@@ -1,0 +1,176 @@
+{
+  "file": "small_int8_expert_only.jepa",
+  "sha256": "3e454ae8c7d01eb5ab5c1d54e94bb3e3b311a89d24a2e04059b6693f4d5bab6a",
+  "bytes": {
+    "total": 182384,
+    "header": 128,
+    "directory": 2688,
+    "weights": 172976,
+    "biases": 3272,
+    "requantization": 3320
+  },
+  "bits": 8,
+  "cem": {
+    "samples": 64,
+    "elites": 8,
+    "iters": 3,
+    "init_std": 8192,
+    "min_std": 1
+  },
+  "dev_metrics": {
+    "dev_enc": 0.17278364300727844,
+    "dev_dyn_1": 0.21979182958602905,
+    "dev_dyn_3": 0.35188207030296326,
+    "dev_dyn_5": 0.49934425950050354,
+    "dev_copy_5": 1.3439366817474365,
+    "dev_prop": 0.6856309175491333
+  },
+  "dev_curve": [
+    {
+      "phase": "float",
+      "step": 2000,
+      "dev_enc": 0.3771849572658539,
+      "dev_dyn_1": 0.4359392523765564,
+      "dev_dyn_3": 0.6252185106277466,
+      "dev_dyn_5": 0.8144068717956543,
+      "dev_copy_5": 1.3439366817474365,
+      "dev_prop": 0.7751774787902832
+    },
+    {
+      "phase": "float",
+      "step": 4000,
+      "dev_enc": 0.9878690242767334,
+      "dev_dyn_1": 1.0111221075057983,
+      "dev_dyn_3": 1.2346338033676147,
+      "dev_dyn_5": 1.4283759593963623,
+      "dev_copy_5": 1.3439366817474365,
+      "dev_prop": 1.1998010873794556
+    },
+    {
+      "phase": "float",
+      "step": 6000,
+      "dev_enc": 0.5104597210884094,
+      "dev_dyn_1": 0.5297843217849731,
+      "dev_dyn_3": 0.7122514247894287,
+      "dev_dyn_5": 0.8899719715118408,
+      "dev_copy_5": 1.3439366817474365,
+      "dev_prop": 0.9156004190444946
+    },
+    {
+      "phase": "float",
+      "step": 8000,
+      "dev_enc": 0.2615984380245209,
+      "dev_dyn_1": 0.31581616401672363,
+      "dev_dyn_3": 0.4820393919944763,
+      "dev_dyn_5": 0.6502649188041687,
+      "dev_copy_5": 1.3439366817474365,
+      "dev_prop": 0.7348235845565796
+    },
+    {
+      "phase": "float",
+      "step": 10000,
+      "dev_enc": 0.18666064739227295,
+      "dev_dyn_1": 0.23567834496498108,
+      "dev_dyn_3": 0.37820732593536377,
+      "dev_dyn_5": 0.5304464101791382,
+      "dev_copy_5": 1.3439366817474365,
+      "dev_prop": 0.6960076689720154
+    },
+    {
+      "phase": "float",
+      "step": 12000,
+      "dev_enc": 0.29668325185775757,
+      "dev_dyn_1": 0.3463129699230194,
+      "dev_dyn_3": 0.5324987173080444,
+      "dev_dyn_5": 0.7226889133453369,
+      "dev_copy_5": 1.3439366817474365,
+      "dev_prop": 0.788296103477478
+    },
+    {
+      "phase": "float",
+      "step": 14000,
+      "dev_enc": 0.1751752346754074,
+      "dev_dyn_1": 0.22253377735614777,
+      "dev_dyn_3": 0.35643407702445984,
+      "dev_dyn_5": 0.5058912038803101,
+      "dev_copy_5": 1.3439366817474365,
+      "dev_prop": 0.6884685754776001
+    },
+    {
+      "phase": "float",
+      "step": 16000,
+      "dev_enc": 0.173342764377594,
+      "dev_dyn_1": 0.2201433926820755,
+      "dev_dyn_3": 0.3520625829696655,
+      "dev_dyn_5": 0.500484049320221,
+      "dev_copy_5": 1.3439366817474365,
+      "dev_prop": 0.686224102973938
+    },
+    {
+      "phase": "qat",
+      "step": 1500,
+      "dev_enc": 0.17278364300727844,
+      "dev_dyn_1": 0.21979182958602905,
+      "dev_dyn_3": 0.35188207030296326,
+      "dev_dyn_5": 0.49934425950050354,
+      "dev_copy_5": 1.3439366817474365,
+      "dev_prop": 0.6856309175491333
+    }
+  ],
+  "training": {
+    "created": "2026-12-28T10:48:06+00:00",
+    "git": {
+      "commit": "85406c142a7dfd2777702b0d0c125e3c79eb102b",
+      "dirty": true
+    },
+    "python": "3.12.3",
+    "packages": {
+      "torch": "2.16.0+cpu",
+      "numpy": "2.5.5",
+      "transformers": "4.57.6",
+      "stable-worldmodel": "0.1.1",
+      "pymunk": "7.4.0",
+      "pygame": "2.6.1"
+    },
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz (4 vCPU)",
+    "data": {
+      "repo": "JU9999/lewm_pusht_64px",
+      "revision": "038d29b9b493319e094b16a65bda0340f8032201"
+    },
+    "teacher": {
+      "repo": "quentinll/lewm-pusht",
+      "revision": "22b330c28c27ead4bfd1888615af1340e3fe9052"
+    },
+    "config": {
+      "name": "small_int8_expert_only",
+      "student": {
+        "latent_dim": 96,
+        "channels": [
+          16,
+          32,
+          48,
+          32
+        ],
+        "pred_hidden": 192,
+        "prop_hidden": 64
+      },
+      "bits": 8,
+      "target": "teacher",
+      "steps": 16000,
+      "qat_steps": 1500,
+      "batch_windows": 64,
+      "extra_frames": 256,
+      "lr": 0.002,
+      "qat_lr": 0.0002,
+      "weight_decay": 0.0001,
+      "sigreg_weight": 0.09,
+      "seed": 0,
+      "expert_shards": 36,
+      "augmented_shards": 0,
+      "init_from": ""
+    },
+    "expert_shards": 36,
+    "augmented_shards": 0,
+    "frames": 230545
+  }
+}

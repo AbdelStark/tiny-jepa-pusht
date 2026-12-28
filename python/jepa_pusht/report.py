@@ -57,7 +57,7 @@ def success(r: dict | None) -> str:
     if r is None:
         return "–"
     low, high = (100 * v for v in r["wilson_95"])
-    return f"{100 * r['success_rate']:.0f}% ({r['successes']}/{r['n']}), {low:.0f}–{high:.0f}"
+    return f"{100 * r['success_rate']:.1f}% ({r['successes']}/{r['n']}) [{low:.0f}, {high:.0f}]"
 
 
 def size(count: int | None) -> str:
@@ -127,18 +127,22 @@ def budget_block() -> str:
     return table(["Samples × iterations", "Elites", "Rollouts", "Dev success", "Median plan"], rows)
 
 
-def generalization_figure() -> None:
-    """Five-block prediction error on unseen demonstrations, with and without augmentation."""
-    curves = []
-    for label, name, color in (
-        ("Recorded trajectories only", "small_int8_expert_only", "#f47230"),
-        ("Plus symmetry-augmented ones", "small_int8", "#257de0"),
-    ):
-        path = REPO / "models" / f"{name}.json"
-        if not path.exists():
-            return
-        rows = [r for r in json.loads(path.read_text())["dev_curve"] if r["phase"] == "float"]
-        curves.append((label, color, rows))
+FIGURE_ROWS = [
+    ("LeWM teacher, 72.3 MB", "teacher"),
+    ("Base int8, 287 kB (shipped)", MAIN),
+    ("Base int4", "base_int4"),
+    ("Base int8, no proposal network", f"{MAIN}-no-proposal"),
+    ("Small int8", "small_int8"),
+    ("Base int8, one plan per 25 steps", f"{MAIN}-open-loop"),
+    ("Base int8, proposal network only", f"{MAIN}-proposal-only"),
+    ("Small int8, no augmentation", "small_int8_expert_only"),
+    ("Small int8, no teacher", "small_int8_no_teacher"),
+]
+
+
+def success_figure() -> None:
+    """Held-out success with 95% Wilson intervals for every evaluated system."""
+    rows = [(label, r) for label, name in FIGURE_ROWS if (r := result("test", name))]
 
     import matplotlib
 
@@ -146,30 +150,28 @@ def generalization_figure() -> None:
     matplotlib.rcParams.update({"svg.hashsalt": "jepa", "font.size": 11, "svg.fonttype": "path"})
     import matplotlib.pyplot as plt
 
-    ink, muted, rule = "#191919", "#666666", "#dcdfe2"
-    figure, axis = plt.subplots(figsize=(7.2, 3.8), layout="constrained")
-    top = 0.0
-    for label, color, rows in curves:
-        x, y = [r["step"] / 1000 for r in rows], [r["dev_dyn_5"] for r in rows]
-        top = max(top, *y)
-        axis.plot(x, y, color=color, linewidth=2, marker="o", markersize=5, label=label)
-        axis.annotate(f"{y[-1]:.2f}", (x[-1], y[-1]), (8, 0), textcoords="offset points",
-                      va="center", color=ink)  # fmt: skip
-    copy = curves[0][2][0]["dev_copy_5"]
-    axis.axhline(copy, color=muted, linewidth=1, linestyle=(0, (4, 3)))
-    axis.annotate("Predict no change", (curves[0][2][0]["step"] / 1000, copy), (0, 5),
-                  textcoords="offset points", color=muted)  # fmt: skip
-    axis.set_ylim(0, 1.15 * max(top, copy))
-    axis.set_xlabel("Training step (thousands)", color=muted)
-    axis.set_title("Unexplained latent variance, 25 steps ahead, unseen demos",
+    ink, muted, rule, blue = "#191919", "#666666", "#dcdfe2", "#257de0"
+    figure, axis = plt.subplots(figsize=(8, 0.4 * len(rows) + 1.1), layout="constrained")
+    for y, (_, r) in enumerate(rows):
+        low, high = (100 * v for v in r["wilson_95"])
+        axis.plot([low, high], [y, y], color=blue, linewidth=2, solid_capstyle="round")
+        axis.plot(100 * r["success_rate"], y, "o", color=blue, markersize=8,
+                  markeredgecolor="white", markeredgewidth=1.5)  # fmt: skip
+        axis.annotate(f"{100 * r['success_rate']:.0f}%", (high, y), (8, 0), color=ink,
+                      textcoords="offset points", va="center")  # fmt: skip
+    axis.set_yticks(range(len(rows)), [f"{label}  (n={r['n']})" for label, r in rows])
+    axis.set_ylim(len(rows) - 0.5, -0.5)
+    axis.set_xlim(0, 105)
+    axis.set_xticks(range(0, 101, 25), [f"{v}%" for v in range(0, 101, 25)])
+    axis.set_title("Success on held-out demonstrations, 95% intervals",
                    loc="left", color=ink, fontsize=12)  # fmt: skip
-    axis.grid(axis="y", color=rule, linewidth=0.8)
+    axis.grid(axis="x", color=rule, linewidth=0.8)
     axis.set_axisbelow(True)
-    axis.tick_params(colors=muted, length=0)
+    axis.tick_params(axis="x", colors=muted, length=0)
+    axis.tick_params(axis="y", colors=ink, length=0)
     axis.spines[:].set_visible(False)
-    axis.legend(frameon=False, loc="lower left", labelcolor=ink)
     FIGURES.mkdir(parents=True, exist_ok=True)
-    figure.savefig(FIGURES / "generalization.svg", facecolor="white", metadata={"Date": None})
+    figure.savefig(FIGURES / "success.svg", facecolor="white", metadata={"Date": None})
     plt.close(figure)
 
 
@@ -196,5 +198,5 @@ def update_readme(check: bool = False) -> None:
         print("README matches results/")
         return
     README.write_text(updated)
-    generalization_figure()
+    success_figure()
     print("README updated")

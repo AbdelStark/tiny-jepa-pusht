@@ -1,0 +1,38 @@
+{
+  "system": "replay",
+  "tasks": "official-seed42",
+  "n": 50,
+  "successes": 50,
+  "success_rate": 1.0,
+  "wilson_95": [
+    0.9286523998213857,
+    0.9999999999999999
+  ],
+  "wall_seconds": 3.0711898803710938,
+  "outcomes": "11111111111111111111111111111111111111111111111111",
+  "manifest": {
+    "created": "2026-12-28T11:29:06+00:00",
+    "git": {
+      "commit": "85406c142a7dfd2777702b0d0c125e3c79eb102b",
+      "dirty": true
+    },
+    "python": "3.12.3",
+    "packages": {
+      "torch": "2.16.0+cpu",
+      "numpy": "2.5.5",
+      "transformers": "4.57.6",
+      "stable-worldmodel": "0.1.1",
+      "pymunk": "7.4.0",
+      "pygame": "2.6.1"
+    },
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz (4 vCPU)",
+    "data": {
+      "repo": "JU9999/lewm_pusht_64px",
+      "revision": "038d29b9b493319e094b16a65bda0340f8032201"
+    },
+    "teacher": {
+      "repo": "quentinll/lewm-pusht",
+      "revision": "22b330c28c27ead4bfd1888615af1340e3fe9052"
+    }
+  }
+}

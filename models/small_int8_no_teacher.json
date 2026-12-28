@@ -1,0 +1,176 @@
+{
+  "file": "small_int8_no_teacher.jepa",
+  "sha256": "e52735734d0896b82b598323f2b952f16aa2ce8d72e0d094144b946864370861",
+  "bytes": {
+    "total": 182384,
+    "header": 128,
+    "directory": 2688,
+    "weights": 172976,
+    "biases": 3272,
+    "requantization": 3320
+  },
+  "bits": 8,
+  "cem": {
+    "samples": 64,
+    "elites": 8,
+    "iters": 3,
+    "init_std": 8192,
+    "min_std": 1
+  },
+  "dev_metrics": {
+    "dev_enc": 0.0,
+    "dev_dyn_1": 0.16935090720653534,
+    "dev_dyn_3": 0.45599988102912903,
+    "dev_dyn_5": 0.645327627658844,
+    "dev_copy_5": 1.1589986085891724,
+    "dev_prop": 0.9381542801856995
+  },
+  "dev_curve": [
+    {
+      "phase": "float",
+      "step": 2000,
+      "dev_enc": 0.0,
+      "dev_dyn_1": 0.2033880352973938,
+      "dev_dyn_3": 0.5190500020980835,
+      "dev_dyn_5": 0.724240779876709,
+      "dev_copy_5": 1.0972234010696411,
+      "dev_prop": 0.9849900603294373
+    },
+    {
+      "phase": "float",
+      "step": 4000,
+      "dev_enc": 0.0,
+      "dev_dyn_1": 0.19450435042381287,
+      "dev_dyn_3": 0.5108358860015869,
+      "dev_dyn_5": 0.7131603360176086,
+      "dev_copy_5": 1.1415947675704956,
+      "dev_prop": 0.9758106470108032
+    },
+    {
+      "phase": "float",
+      "step": 6000,
+      "dev_enc": 0.0,
+      "dev_dyn_1": 0.1834639310836792,
+      "dev_dyn_3": 0.474573016166687,
+      "dev_dyn_5": 0.6668214797973633,
+      "dev_copy_5": 1.1280635595321655,
+      "dev_prop": 0.9602815508842468
+    },
+    {
+      "phase": "float",
+      "step": 8000,
+      "dev_enc": 0.0,
+      "dev_dyn_1": 0.17273923754692078,
+      "dev_dyn_3": 0.4617376923561096,
+      "dev_dyn_5": 0.6552144885063171,
+      "dev_copy_5": 1.143331527709961,
+      "dev_prop": 0.9673283100128174
+    },
+    {
+      "phase": "float",
+      "step": 10000,
+      "dev_enc": 0.0,
+      "dev_dyn_1": 0.1733778566122055,
+      "dev_dyn_3": 0.46454736590385437,
+      "dev_dyn_5": 0.651218831539154,
+      "dev_copy_5": 1.1481212377548218,
+      "dev_prop": 0.9523670077323914
+    },
+    {
+      "phase": "float",
+      "step": 12000,
+      "dev_enc": 0.0,
+      "dev_dyn_1": 0.17084145545959473,
+      "dev_dyn_3": 0.45406895875930786,
+      "dev_dyn_5": 0.6439135074615479,
+      "dev_copy_5": 1.1510573625564575,
+      "dev_prop": 0.9397136569023132
+    },
+    {
+      "phase": "float",
+      "step": 14000,
+      "dev_enc": 0.0,
+      "dev_dyn_1": 0.16754452884197235,
+      "dev_dyn_3": 0.4533390998840332,
+      "dev_dyn_5": 0.6412911415100098,
+      "dev_copy_5": 1.1514747142791748,
+      "dev_prop": 0.938266396522522
+    },
+    {
+      "phase": "float",
+      "step": 16000,
+      "dev_enc": 0.0,
+      "dev_dyn_1": 0.16644041240215302,
+      "dev_dyn_3": 0.44837212562561035,
+      "dev_dyn_5": 0.6362613439559937,
+      "dev_copy_5": 1.1494077444076538,
+      "dev_prop": 0.9372155070304871
+    },
+    {
+      "phase": "qat",
+      "step": 1500,
+      "dev_enc": 0.0,
+      "dev_dyn_1": 0.16935090720653534,
+      "dev_dyn_3": 0.45599988102912903,
+      "dev_dyn_5": 0.645327627658844,
+      "dev_copy_5": 1.1589986085891724,
+      "dev_prop": 0.9381542801856995
+    }
+  ],
+  "training": {
+    "created": "2026-12-28T11:09:47+00:00",
+    "git": {
+      "commit": "85406c142a7dfd2777702b0d0c125e3c79eb102b",
+      "dirty": true
+    },
+    "python": "3.12.3",
+    "packages": {
+      "torch": "2.16.0+cpu",
+      "numpy": "2.5.5",
+      "transformers": "4.57.6",
+      "stable-worldmodel": "0.1.1",
+      "pymunk": "7.4.0",
+      "pygame": "2.6.1"
+    },
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz (4 vCPU)",
+    "data": {
+      "repo": "JU9999/lewm_pusht_64px",
+      "revision": "038d29b9b493319e094b16a65bda0340f8032201"
+    },
+    "teacher": {
+      "repo": "quentinll/lewm-pusht",
+      "revision": "22b330c28c27ead4bfd1888615af1340e3fe9052"
+    },
+    "config": {
+      "name": "small_int8_no_teacher",
+      "student": {
+        "latent_dim": 96,
+        "channels": [
+          16,
+          32,
+          48,
+          32
+        ],
+        "pred_hidden": 192,
+        "prop_hidden": 64
+      },
+      "bits": 8,
+      "target": "self",
+      "steps": 16000,
+      "qat_steps": 1500,
+      "batch_windows": 64,
+      "extra_frames": 256,
+      "lr": 0.002,
+      "qat_lr": 0.0002,
+      "weight_decay": 0.0001,
+      "sigreg_weight": 0.09,
+      "seed": 0,
+      "expert_shards": 36,
+      "augmented_shards": 36,
+      "init_from": ""
+    },
+    "expert_shards": 36,
+    "augmented_shards": 36,
+    "frames": 455862
+  }
+}

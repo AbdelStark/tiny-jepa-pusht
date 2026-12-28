@@ -7,15 +7,30 @@ GPU is required.
 make setup native
 make data                       # verified downloads: states, actions, teacher weights
 make labels                     # render frames, encode them with the teacher
-make train export               # python/configs/z96_int8.toml -> models/z96_int8.jepa
+make train export               # python/configs/base_int8.toml -> models/base_int8.jepa
 make eval                       # 50 official tasks
-make eval TASKS=test            # tasks from held-out demonstrations
+make eval TASKS=test            # 500 tasks from held-out demonstrations
 make eval MODEL=teacher         # LeWM through the upstream planner, slow on a CPU
 make demo wasm parity report    # ship the model, refresh golden plans, rebuild the README tables
 ```
 
 Each stage reads its inputs from disk, so any stage can be rerun alone. `make labels` resumes
 after an interruption.
+
+## Variants
+
+The other models have their own configs: `make train export MODEL=small_int8`. `base_int4` starts
+from the float checkpoint of `base_int8`, so train that one first. Planner variants are flags of
+the evaluation command, run from `python/`:
+
+```bash
+uv run jepa-pusht eval base_int8 --tasks test --execute-blocks 5 --label open-loop
+uv run jepa-pusht eval base_int8 --tasks test --no-proposal --label no-proposal
+uv run jepa-pusht eval base_int8 --tasks test --cem 8 2 0 --label proposal-only
+uv run jepa-pusht eval base_int8 --tasks dev --cem 300 30 30 --label cem-300x30
+uv run jepa-pusht eval-port base_int8
+uv run jepa-pusht eval teacher --tasks test --n 100
+```
 
 ## What is pinned
 

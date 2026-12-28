@@ -1,0 +1,106 @@
+{
+  "file": "base_int4.jepa",
+  "sha256": "08395118bfb031d513b5699726c63fa6599e5a93774e452277349d54c430ee9c",
+  "bytes": {
+    "total": 149168,
+    "header": 128,
+    "directory": 2688,
+    "weights": 138224,
+    "biases": 4040,
+    "requantization": 4088
+  },
+  "bits": 4,
+  "cem": {
+    "samples": 64,
+    "elites": 8,
+    "iters": 3,
+    "init_std": 8192,
+    "min_std": 1
+  },
+  "dev_metrics": {
+    "dev_enc": 0.11969665437936783,
+    "dev_dyn_1": 0.16061162948608398,
+    "dev_dyn_3": 0.2915442883968353,
+    "dev_dyn_5": 0.44567441940307617,
+    "dev_copy_5": 1.3439652919769287,
+    "dev_prop": 0.6481415629386902
+  },
+  "dev_curve": [
+    {
+      "phase": "qat",
+      "step": 2000,
+      "dev_enc": 0.12402011454105377,
+      "dev_dyn_1": 0.1626754254102707,
+      "dev_dyn_3": 0.29896247386932373,
+      "dev_dyn_5": 0.45777180790901184,
+      "dev_copy_5": 1.3439652919769287,
+      "dev_prop": 0.6490386128425598
+    },
+    {
+      "phase": "qat",
+      "step": 3000,
+      "dev_enc": 0.11969665437936783,
+      "dev_dyn_1": 0.16061162948608398,
+      "dev_dyn_3": 0.2915442883968353,
+      "dev_dyn_5": 0.44567441940307617,
+      "dev_copy_5": 1.3439652919769287,
+      "dev_prop": 0.6481415629386902
+    }
+  ],
+  "training": {
+    "created": "2026-12-28T10:35:09+00:00",
+    "git": {
+      "commit": "c3112fca8843eb07227df0e53f0edaa3421c21b0",
+      "dirty": true
+    },
+    "python": "3.12.3",
+    "packages": {
+      "torch": "2.16.0+cpu",
+      "numpy": "2.5.5",
+      "transformers": "4.57.6",
+      "stable-worldmodel": "0.1.1",
+      "pymunk": "7.4.0",
+      "pygame": "2.6.1"
+    },
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz (4 vCPU)",
+    "data": {
+      "repo": "JU9999/lewm_pusht_64px",
+      "revision": "038d29b9b493319e094b16a65bda0340f8032201"
+    },
+    "teacher": {
+      "repo": "quentinll/lewm-pusht",
+      "revision": "22b330c28c27ead4bfd1888615af1340e3fe9052"
+    },
+    "config": {
+      "name": "base_int4",
+      "student": {
+        "latent_dim": 96,
+        "channels": [
+          32,
+          48,
+          64,
+          48
+        ],
+        "pred_hidden": 256,
+        "prop_hidden": 64
+      },
+      "bits": 4,
+      "target": "teacher",
+      "steps": 20000,
+      "qat_steps": 3000,
+      "batch_windows": 64,
+      "extra_frames": 256,
+      "lr": 0.002,
+      "qat_lr": 0.0002,
+      "weight_decay": 0.0001,
+      "sigreg_weight": 0.09,
+      "seed": 0,
+      "expert_shards": 36,
+      "augmented_shards": 36,
+      "init_from": "../work/runs/base_int8/float.pt"
+    },
+    "expert_shards": 36,
+    "augmented_shards": 36,
+    "frames": 455862
+  }
+}
