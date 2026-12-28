@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import asdict, dataclass
 
 import torch
@@ -52,7 +53,7 @@ class Student(nn.Module):
         super().__init__()
         self.config = config
         widths = (3, *config.channels)
-        self.convs = nn.ModuleList(QuantConv(a, b) for a, b in zip(widths, widths[1:]))
+        self.convs = nn.ModuleList(QuantConv(a, b) for a, b in itertools.pairwise(widths))
         self.norms = nn.ModuleList(nn.BatchNorm2d(c) for c in config.channels)
         side = IMG_SIZE // 16
         d, h, p = config.latent_dim, config.pred_hidden, config.prop_hidden
@@ -62,9 +63,7 @@ class Student(nn.Module):
         )
         nn.init.zeros_(self.pred[2].weight)
         nn.init.zeros_(self.pred[2].bias)
-        self.prop = (
-            nn.ModuleList([QuantLinear(2 * d, p), QuantLinear(p, PLAN_LEN)]) if p else None
-        )
+        self.prop = nn.ModuleList([QuantLinear(2 * d, p), QuantLinear(p, PLAN_LEN)]) if p else None
 
     def encode(self, images: torch.Tensor) -> torch.Tensor:
         """uint8 images (N, H, W, 3) -> latents (N, latent_dim)."""

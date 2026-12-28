@@ -1,0 +1,75 @@
+# Every step of the project. `make help` lists the targets.
+.DEFAULT_GOAL := help
+SHELL := bash
+RUN := cd python && uv run --frozen
+CLI := $(RUN) jepa-pusht
+MODEL ?= z96_int8
+TASKS ?= official
+WASM := rust/target/wasm32-unknown-unknown/release/jepa_pusht.wasm
+
+.PHONY: help setup native wasm lint test test-python test-rust parity e2e check \
+        data labels train export eval demo gate report serve
+
+help: ## List targets
+	@grep -hE '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
+
+setup: ## Install the Python environment and the WASM target
+	cd python && uv sync --frozen
+	rustup target add wasm32-unknown-unknown
+
+native: ## Build the native planner (cdylib and CLI)
+	cd rust && cargo build --release --locked
+
+wasm: ## Build the browser runtime into web/
+	cd rust && RUSTFLAGS="-C target-feature=+simd128" cargo build --release --locked --lib --target wasm32-unknown-unknown
+	install -m 644 $(WASM) web/jepa_pusht.wasm
+
+lint: ## Ruff, rustfmt and clippy
+	$(RUN) ruff check .
+	$(RUN) ruff format --check .
+	cd rust && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
+
+test-python: native ## Python tests
+	$(RUN) pytest -q
+
+test-rust: ## Rust tests
+	cd rust && cargo test --release --locked
+
+test: test-python test-rust ## All unit tests
+
+parity: ## WASM reproduces the golden plans of the NumPy reference
+	node tests/parity.mjs
+
+e2e: ## Drive the real page in Chromium (needs Playwright)
+	node tests/e2e.cjs
+
+check: lint test parity gate ## Everything CI runs, except the browser test
+	$(CLI) report --check
+
+data: ## Download and verify the expert data and teacher (160 MB)
+	$(CLI) data
+
+labels: ## Render frames and label them with the teacher (resumable)
+	$(CLI) label --shards $(or $(SHARDS),36)
+
+train: ## Train and quantize python/configs/$(MODEL).toml
+	$(CLI) train configs/$(MODEL).toml
+
+export: ## Write models/$(MODEL).jepa
+	$(CLI) export $(MODEL) $(if $(CEM),--cem $(CEM))
+
+eval: native ## Closed-loop evaluation: MODEL=<name|teacher|no-op> TASKS=<official|dev|test>
+	$(CLI) eval $(MODEL) --tasks $(TASKS)
+
+demo: ## Ship $(MODEL) in the browser demo and refresh the golden plans
+	$(CLI) demo $(MODEL)
+	$(CLI) fixture
+
+gate: ## Release gate from models/gate.json
+	$(CLI) gate
+
+report: ## Regenerate the README tables and figures from results/
+	$(CLI) report
+
+serve: ## Serve the demo on http://localhost:8080
+	python3 -m http.server 8080 --directory web

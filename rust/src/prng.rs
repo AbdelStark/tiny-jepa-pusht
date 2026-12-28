@@ -11,7 +11,9 @@ pub struct XorShift64Star {
 
 impl XorShift64Star {
     pub fn new(seed: u64) -> Self {
-        Self { state: if seed == 0 { FALLBACK_SEED } else { seed } }
+        Self {
+            state: if seed == 0 { FALLBACK_SEED } else { seed },
+        }
     }
 
     #[inline]
@@ -30,7 +32,8 @@ impl XorShift64Star {
         let mut total = 0i64;
         for _ in 0..3 {
             let v = self.next_u64();
-            total += ((v & 0xFFFF) + ((v >> 16) & 0xFFFF) + ((v >> 32) & 0xFFFF) + (v >> 48)) as i64;
+            total +=
+                ((v & 0xFFFF) + ((v >> 16) & 0xFFFF) + ((v >> 32) & 0xFFFF) + (v >> 48)) as i64;
         }
         round_div(std * (total - 6 * 65535), 65536)
     }

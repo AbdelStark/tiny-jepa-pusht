@@ -107,7 +107,11 @@ pub unsafe extern "C" fn jepa_info(model: *const Model, field: u32) -> u32 {
 /// # Safety
 /// `image` and `latent` must be valid for the sizes given by `jepa_info`.
 #[no_mangle]
-pub unsafe extern "C" fn jepa_encode(model: *const Model, image: *const u8, latent: *mut i16) -> i32 {
+pub unsafe extern "C" fn jepa_encode(
+    model: *const Model,
+    image: *const u8,
+    latent: *mut i16,
+) -> i32 {
     let m = &*model;
     match m.encode(from_raw_parts(image, m.header.img_size.pow(2) * 3)) {
         Ok(z) => {
@@ -132,7 +136,10 @@ pub unsafe extern "C" fn jepa_rollout(
 ) {
     let m = &*model;
     let d = m.header.latent_dim;
-    let states = m.rollout(from_raw_parts(start, d), from_raw_parts(actions, blocks * m.header.action_span()));
+    let states = m.rollout(
+        from_raw_parts(start, d),
+        from_raw_parts(actions, blocks * m.header.action_span()),
+    );
     from_raw_parts_mut(out, states.len()).copy_from_slice(&states);
 }
 
@@ -172,7 +179,13 @@ pub unsafe extern "C" fn jepa_plan(
         };
     }
     let bytes = m.header.img_size.pow(2) * 3;
-    match plan(m, from_raw_parts(obs, bytes), from_raw_parts(goal, bytes), seed, cem) {
+    match plan(
+        m,
+        from_raw_parts(obs, bytes),
+        from_raw_parts(goal, bytes),
+        seed,
+        cem,
+    ) {
         Ok(p) => {
             from_raw_parts_mut(actions, p.actions.len()).copy_from_slice(&p.actions);
             for (i, a) in p.actions.iter().enumerate() {

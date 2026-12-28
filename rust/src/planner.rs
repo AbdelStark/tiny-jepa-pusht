@@ -31,7 +31,9 @@ pub fn plan(
     let dim = model.header.plan_len();
     let span = model.header.action_span();
     let mut rng = XorShift64Star::new(seed);
-    let mut mean = model.propose(&start, &goal).unwrap_or_else(|| vec![0i16; dim]);
+    let mut mean = model
+        .propose(&start, &goal)
+        .unwrap_or_else(|| vec![0i16; dim]);
     let mut std = vec![i64::from(cem.init_std); dim];
 
     let mut candidates = vec![0i16; cem.samples * dim];
@@ -70,7 +72,13 @@ pub fn plan(
 
     let imagined = model.rollout(&start, &mean);
     let last = &imagined[imagined.len() - start.len()..];
-    Ok(Plan { cost: cost(last, &goal), hash: plan_hash(&mean), actions: mean, imagined, goal })
+    Ok(Plan {
+        cost: cost(last, &goal),
+        hash: plan_hash(&mean),
+        actions: mean,
+        imagined,
+        goal,
+    })
 }
 
 /// Environment action in Q16 for one normalized coordinate.

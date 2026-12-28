@@ -39,7 +39,9 @@ def plan_shards(data: ExpertData) -> list[tuple[np.ndarray, np.ndarray]]:
     episodes = rng.permutation(episodes)
     phases = rng.integers(0, ACTION_BLOCK, size=len(episodes))
     cuts = range(0, len(episodes), EPISODES_PER_SHARD)
-    return [(episodes[i : i + EPISODES_PER_SHARD], phases[i : i + EPISODES_PER_SHARD]) for i in cuts]
+    return [
+        (episodes[i : i + EPISODES_PER_SHARD], phases[i : i + EPISODES_PER_SHARD]) for i in cuts
+    ]
 
 
 def build_labels(
@@ -77,7 +79,7 @@ def build_labels(
                 frames = np.concatenate(pending)
                 stop = len(frames) if final else len(frames) // batch * batch
                 for i in range(0, stop, batch):
-                    latents.append(encode_frames(teacher, frames[i : i + batch]))
+                    latents.append(encode_frames(teacher, frames[i : i + batch]))  # noqa: B023
                 pending = [frames[stop:]] if stop < len(frames) else []
 
             for full, small in pool.map(_render_episode, states, chunksize=4):

@@ -81,9 +81,9 @@ class ExpertData:
         self.offset = np.fromfile(root / "episodes/ep_offset.memmap", np.int64)
         self.demo = np.fromfile(root / "episodes/source_demo_id.memmap", np.int64)
         rows = int(self.length.sum())
-        self.state = np.fromfile(
-            root / "frames/state/observation.memmap", np.float32
-        ).reshape(rows, 7)
+        self.state = np.fromfile(root / "frames/state/observation.memmap", np.float32).reshape(
+            rows, 7
+        )
         self.action = np.fromfile(root / "frames/action.memmap", np.float32).reshape(rows, 2)
 
         demos = np.random.default_rng(SPLIT_SEED).permutation(np.unique(self.demo))

@@ -3,7 +3,9 @@
 //! T with zero damping retention, so block velocity comes only from contacts.
 //!
 //! This is floating point and outside the planner's bit-exactness guarantee. Its agreement
-//! with pymunk is measured by `python/tests/test_sim.py`.
+//! with pymunk is measured by `python/tests/test_native.py`.
+//!
+//! Chipmunk2D is MIT licensed, Copyright (c) 2007-2015 Scott Lembcke and Howling Moon Software.
 
 const DT: f64 = 0.01;
 const SUBSTEPS: usize = 10;
@@ -22,7 +24,12 @@ const SOLVER_ITERS: usize = 10;
 const WALL: (f64, f64) = (7.0, 504.0);
 const SHAPES: [[V; 4]; 2] = [
     [V(-60.0, 0.0), V(60.0, 0.0), V(60.0, 30.0), V(-60.0, 30.0)],
-    [V(-15.0, 30.0), V(15.0, 30.0), V(15.0, 120.0), V(-15.0, 120.0)],
+    [
+        V(-15.0, 30.0),
+        V(15.0, 30.0),
+        V(15.0, 120.0),
+        V(-15.0, 120.0),
+    ],
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -143,7 +150,15 @@ impl Sim {
     pub fn state(&self) -> [f64; 7] {
         let o = self.origin();
         let angle = self.angle.rem_euclid(std::f64::consts::TAU);
-        [self.agent.0, self.agent.1, o.0, o.1, angle, self.agent_v.0, self.agent_v.1]
+        [
+            self.agent.0,
+            self.agent.1,
+            o.0,
+            o.1,
+            angle,
+            self.agent_v.0,
+            self.agent_v.1,
+        ]
     }
 
     /// Mirrors `PushT._set_state`, including its single settling physics step.
@@ -179,7 +194,11 @@ impl Sim {
             n_mass: 1.0 / (INV_MASS + INV_MOMENT * rcn * rcn),
             bias: -coef * (dist + SLOP).min(0.0) / DT,
             j_bias: 0.0,
-            jn: if self.stamp - cached.stamp < PERSISTENCE { cached.jn } else { 0.0 },
+            jn: if self.stamp - cached.stamp < PERSISTENCE {
+                cached.jn
+            } else {
+                0.0
+            },
         }
     }
 
@@ -196,7 +215,9 @@ impl Sim {
 
             // Disc against convex polygon.
             let depth = [0, 1, 2, 3].map(|i| (self.agent - edges[i].0).dot(outward[i]));
-            let deepest = (0..4).max_by(|a, b| depth[*a].total_cmp(&depth[*b])).unwrap();
+            let deepest = (0..4)
+                .max_by(|a, b| depth[*a].total_cmp(&depth[*b]))
+                .unwrap();
             let (n, d, point) = if depth[deepest] < 0.0 {
                 let n = outward[deepest] * -1.0;
                 (n, depth[deepest], self.agent + n * depth[deepest])
@@ -214,9 +235,14 @@ impl Sim {
             }
 
             // Walls: the polygon edge facing the wall contributes its penetrating vertices.
-            for (wall, n) in [V(1.0, 0.0), V(0.0, 1.0), V(-1.0, 0.0), V(0.0, -1.0)].into_iter().enumerate() {
+            for (wall, n) in [V(1.0, 0.0), V(0.0, 1.0), V(-1.0, 0.0), V(0.0, -1.0)]
+                .into_iter()
+                .enumerate()
+            {
                 let offset = if wall < 2 { WALL.0 } else { -WALL.1 };
-                let edge = (0..4).min_by(|a, b| outward[*a].dot(n).total_cmp(&outward[*b].dot(n))).unwrap();
+                let edge = (0..4)
+                    .min_by(|a, b| outward[*a].dot(n).total_cmp(&outward[*b].dot(n)))
+                    .unwrap();
                 for i in [edge, (edge + 1) % 4] {
                     let dist = verts[i].dot(n) - offset;
                     if dist <= 0.0 {
@@ -262,7 +288,10 @@ impl Sim {
             }
         }
         for c in &contacts {
-            self.cache[c.key] = Cached { jn: c.jn, stamp: self.stamp };
+            self.cache[c.key] = Cached {
+                jn: c.jn,
+                stamp: self.stamp,
+            };
         }
         self.stamp += 1;
     }
@@ -270,7 +299,10 @@ impl Sim {
 
 /// LeWM's success rule: joint agent+block position error < 20 px and angle error < 20 degrees.
 pub fn success(state: &[f64; 7], goal: &[f64; 7]) -> bool {
-    let pos: f64 = (0..4).map(|i| (state[i] - goal[i]).powi(2)).sum::<f64>().sqrt();
+    let pos: f64 = (0..4)
+        .map(|i| (state[i] - goal[i]).powi(2))
+        .sum::<f64>()
+        .sqrt();
     let turn = (state[4] - goal[4]).abs();
     pos < 20.0 && turn.min(std::f64::consts::TAU - turn) < std::f64::consts::PI / 9.0
 }
@@ -317,7 +349,9 @@ impl Canvas {
         for i in 0..4 {
             let (a, b) = (verts[i], verts[(i + 1) % 4]);
             let (lo, hi) = bounds(&[a, b], radius + 1.0);
-            self.fill(lo, hi, color, |p| (p - closest_on_segment(p, a, b)).len() <= radius);
+            self.fill(lo, hi, color, |p| {
+                (p - closest_on_segment(p, a, b)).len() <= radius
+            });
         }
     }
 
@@ -331,9 +365,14 @@ impl Canvas {
 
 fn bounds(verts: &[V], pad: f64) -> (V, V) {
     let fold = |f: fn(f64, f64) -> f64, init: f64| {
-        verts.iter().fold(V(init, init), |m, v| V(f(m.0, v.0), f(m.1, v.1)))
+        verts
+            .iter()
+            .fold(V(init, init), |m, v| V(f(m.0, v.0), f(m.1, v.1)))
     };
-    (fold(f64::min, 1e9) - V(pad, pad), fold(f64::max, -1e9) + V(pad, pad))
+    (
+        fold(f64::min, 1e9) - V(pad, pad),
+        fold(f64::max, -1e9) + V(pad, pad),
+    )
 }
 
 /// Round half to even, like Python's `round` on pygame coordinates.
@@ -345,7 +384,8 @@ fn to_pixel(v: V) -> V {
 /// matching the simulator's renderer followed by the student's preprocessing.
 pub fn render(state: &[f64; 7], size: usize) -> Vec<u8> {
     let mut c = Canvas(vec![[255; 3]; CANVAS * CANVAS]);
-    let goal = |shape| world_shape(shape, V(256.0, 256.0), std::f64::consts::FRAC_PI_4).map(to_pixel);
+    let goal =
+        |shape| world_shape(shape, V(256.0, 256.0), std::f64::consts::FRAC_PI_4).map(to_pixel);
     c.polygon(&goal(0), GOAL_RGB);
     c.polygon(&goal(1), GOAL_RGB);
     let (a, b) = (5.0, 506.0);
@@ -372,7 +412,8 @@ fn downsample(canvas: &[Rgb], size: usize) -> Vec<u8> {
     let mut frame = vec![[0f32; 3]; FRAME * FRAME];
     for (y, (y0, fy)) in taps.iter().enumerate() {
         for (x, (x0, fx)) in taps.iter().enumerate() {
-            let at = |dx: usize, dy: usize, k: usize| f32::from(canvas[(y0 + dy) * CANVAS + x0 + dx][k]);
+            let at =
+                |dx: usize, dy: usize, k: usize| f32::from(canvas[(y0 + dy) * CANVAS + x0 + dx][k]);
             frame[y * FRAME + x] = [0, 1, 2].map(|k| {
                 let top = at(0, 0, k) * (1.0 - fx) + at(1, 0, k) * fx;
                 let bottom = at(0, 1, k) * (1.0 - fx) + at(1, 1, k) * fx;
@@ -430,7 +471,10 @@ mod tests {
             assert!(s.iter().all(|v| v.is_finite()));
             for shape in 0..2 {
                 for v in world_shape(shape, V(s[2], s[3]), s[4]) {
-                    assert!(v.0 > 0.0 && v.0 < 512.0 && v.1 > 0.0 && v.1 < 512.0, "{v:?}");
+                    assert!(
+                        v.0 > 0.0 && v.0 < 512.0 && v.1 > 0.0 && v.1 < 512.0,
+                        "{v:?}"
+                    );
                 }
             }
             if s[0] > 480.0 {

@@ -27,7 +27,9 @@ def random_images(n: int, seed: int = 0) -> np.ndarray:
     return np.random.default_rng(seed).integers(0, 256, (n, 64, 64, 3), dtype=np.uint8)
 
 
-def export_random(bits: int = 8, seed: int = 0, config: StudentConfig = TINY) -> tuple[Student, JepaFile]:
+def export_random(
+    bits: int = 8, seed: int = 0, config: StudentConfig = TINY
+) -> tuple[Student, JepaFile]:
     student = random_student(seed, config)
     blocks = np.random.default_rng(seed).normal(size=(32, 5, 10)).astype(np.float32)
     file = export_student(

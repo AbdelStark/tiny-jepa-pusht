@@ -1,11 +1,16 @@
 use jepa_pusht::{plan, Model};
 use std::{env, fs, process, time::Instant};
 
-const USAGE: &str = "usage: jepa-plan --model M.jepa --obs OBS.rgb --goal GOAL.rgb [--seed N] [--out PLAN.i16]";
+const USAGE: &str =
+    "usage: jepa-plan --model M.jepa --obs OBS.rgb --goal GOAL.rgb [--seed N] [--out PLAN.i16]";
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
-    let get = |flag: &str| args.windows(2).find(|p| p[0] == flag).map(|p| p[1].as_str());
+    let get = |flag: &str| {
+        args.windows(2)
+            .find(|p| p[0] == flag)
+            .map(|p| p[1].as_str())
+    };
     let read = |flag: &str| {
         let path = get(flag).ok_or_else(|| format!("{flag} is required\n{USAGE}"))?;
         fs::read(path).map_err(|e| format!("{path}: {e}"))
@@ -13,7 +18,9 @@ fn run() -> Result<(), String> {
     let model = Model::from_bytes(&read("--model")?)?;
     let (obs, goal) = (read("--obs")?, read("--goal")?);
     let seed = match get("--seed") {
-        Some(s) => s.parse().map_err(|_| "--seed must be an unsigned integer")?,
+        Some(s) => s
+            .parse()
+            .map_err(|_| "--seed must be an unsigned integer")?,
         None => model.header.cem_seed,
     };
     let started = Instant::now();

@@ -98,7 +98,12 @@ fn decode(dtype: u8, blob: &[u8], count: usize) -> Result<Vec<i32>, String> {
                 i32::from((nibble << 4) as i8 >> 4)
             })
             .collect(),
-        _ => blob.as_chunks::<4>().0.iter().map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect(),
+        _ => blob
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect(),
     })
 }
 
@@ -149,13 +154,18 @@ pub fn parse(raw: &[u8]) -> Result<Container, String> {
     let payload = &raw[payload_at..];
     let mut tensors = HashMap::with_capacity(count);
     for entry in raw[HEADER_BYTES..payload_at].as_chunks::<ENTRY_BYTES>().0 {
-        let end = entry[..NAME_BYTES].iter().position(|b| *b == 0).unwrap_or(NAME_BYTES);
+        let end = entry[..NAME_BYTES]
+            .iter()
+            .position(|b| *b == 0)
+            .unwrap_or(NAME_BYTES);
         let name = std::str::from_utf8(&entry[..end]).map_err(|_| "tensor name is not UTF-8")?;
         let ndim = entry[24] as usize;
         if ndim == 0 || ndim > 4 {
             return Err(format!("{name}: invalid ndim"));
         }
-        let shape: Vec<usize> = (0..ndim).map(|i| u16_at(entry, 26 + 2 * i) as usize).collect();
+        let shape: Vec<usize> = (0..ndim)
+            .map(|i| u16_at(entry, 26 + 2 * i) as usize)
+            .collect();
         let numel = shape
             .iter()
             .try_fold(1usize, |acc, d| acc.checked_mul(*d))
@@ -166,7 +176,10 @@ pub fn parse(raw: &[u8]) -> Result<Container, String> {
             .and_then(|stop| payload.get(start..stop))
             .ok_or_else(|| format!("{name}: outside payload"))?;
         let data = decode(entry[25], blob, numel).map_err(|e| format!("{name}: {e}"))?;
-        if tensors.insert(name.to_string(), Tensor { shape, data }).is_some() {
+        if tensors
+            .insert(name.to_string(), Tensor { shape, data })
+            .is_some()
+        {
             return Err(format!("{name}: duplicate tensor"));
         }
     }

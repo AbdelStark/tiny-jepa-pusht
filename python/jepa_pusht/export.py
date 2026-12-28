@@ -17,13 +17,33 @@ import torch
 import torch.nn.functional as F
 
 from jepa_pusht.format import (
-    FLAG_INT4, FLAG_PROPOSAL, FLAG_SMOKE, I4, I8, I32, CemConfig, Header, JepaFile, Tensor,
-    parse, serialize,
+    FLAG_INT4,
+    FLAG_PROPOSAL,
+    FLAG_SMOKE,
+    I4,
+    I8,
+    I32,
+    CemConfig,
+    Header,
+    JepaFile,
+    Tensor,
+    parse,
+    serialize,
 )  # fmt: skip
 from jepa_pusht.quant import fixed_multipliers, quantize_weight
 from jepa_pusht.spec import (
-    ACT_MAX, ACTION_BLOCK, ACTION_DIM, ACTION_LIMIT, ACTION_ONE, CEM_ELITES, CEM_ITERS,
-    CEM_SAMPLES, CEM_SEED, HORIZON, IMG_SIZE, PIXEL_SCALE,
+    ACT_MAX,
+    ACTION_BLOCK,
+    ACTION_DIM,
+    ACTION_LIMIT,
+    ACTION_ONE,
+    CEM_ELITES,
+    CEM_ITERS,
+    CEM_SAMPLES,
+    CEM_SEED,
+    HORIZON,
+    IMG_SIZE,
+    PIXEL_SCALE,
 )  # fmt: skip
 from jepa_pusht.student import Student
 

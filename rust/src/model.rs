@@ -47,9 +47,15 @@ impl Layer {
     fn load(c: &Container, name: &str, outputs: usize, fan_in: usize) -> Result<Self, String> {
         let get = |suffix: &str, len: usize| {
             let key = format!("{name}.{suffix}");
-            let t = c.tensors.get(&key).ok_or_else(|| format!("missing tensor {key}"))?;
+            let t = c
+                .tensors
+                .get(&key)
+                .ok_or_else(|| format!("missing tensor {key}"))?;
             if t.data.len() != len {
-                return Err(format!("{key}: expected {len} values, found {}", t.data.len()));
+                return Err(format!(
+                    "{key}: expected {len} values, found {}",
+                    t.data.len()
+                ));
             }
             Ok(&t.data)
         };
@@ -62,7 +68,8 @@ impl Layer {
         }
         let mult = get("mult", outputs)?;
         let shift = get("shift", 1)?[0];
-        if mult.iter().any(|m| *m < 0 || *m >= 1 << MULT_BITS) || !(0..=MAX_SHIFT).contains(&shift) {
+        if mult.iter().any(|m| *m < 0 || *m >= 1 << MULT_BITS) || !(0..=MAX_SHIFT).contains(&shift)
+        {
             return Err(format!("{name}: requantization parameters out of range"));
         }
         Ok(Self {
@@ -97,7 +104,13 @@ impl Layer {
         for oy in 0..out_size {
             for ox in 0..out_size {
                 patch.fill(0);
-                for (c, dst) in patch.as_chunks_mut::<9>().0.iter_mut().enumerate().take(in_c) {
+                for (c, dst) in patch
+                    .as_chunks_mut::<9>()
+                    .0
+                    .iter_mut()
+                    .enumerate()
+                    .take(in_c)
+                {
                     for ky in 0..3 {
                         for kx in 0..3 {
                             let (y, x_) = (oy * 2 + ky, ox * 2 + kx);
@@ -193,7 +206,11 @@ impl Model {
     pub fn encode(&self, image: &[u8]) -> Result<Vec<i16>, String> {
         let size = self.header.img_size;
         if image.len() != size * size * 3 {
-            return Err(format!("expected {} RGB bytes, got {}", size * size * 3, image.len()));
+            return Err(format!(
+                "expected {} RGB bytes, got {}",
+                size * size * 3,
+                image.len()
+            ));
         }
         let mut feat = vec![0i16; image.len()];
         for (i, rgb) in image.as_chunks::<3>().0.iter().enumerate() {

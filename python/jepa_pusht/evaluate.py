@@ -24,7 +24,13 @@ from jepa_pusht.format import CemConfig, JepaFile
 from jepa_pusht.metrics import summarize
 from jepa_pusht.render import make_env, render_state, to_student
 from jepa_pusht.spec import (
-    ACTION_BLOCK, CEM_ELITES, CEM_ITERS, CEM_SAMPLES, CEM_SEED, EVAL_BUDGET, HORIZON,
+    ACTION_BLOCK,
+    CEM_ELITES,
+    CEM_ITERS,
+    CEM_SAMPLES,
+    CEM_SEED,
+    EVAL_BUDGET,
+    HORIZON,
 )  # fmt: skip
 
 CALLABLES = [

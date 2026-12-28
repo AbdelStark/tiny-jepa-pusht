@@ -34,7 +34,9 @@ def test_student_evaluation_is_reproducible_and_batch_independent(simulated_data
     again = evaluate(StudentPolicy(file, tasks, workers=1), simulated_data, tasks)
     assert full["outcomes"] == again["outcomes"] and full["n"] == 6
     one = Episodes("one", tasks.episode[2:3], tasks.start[2:3])
-    assert evaluate(StudentPolicy(file, one), simulated_data, one)["outcomes"] == full["outcomes"][2]
+    assert (
+        evaluate(StudentPolicy(file, one), simulated_data, one)["outcomes"] == full["outcomes"][2]
+    )
 
 
 def test_splits_are_disjoint_by_demo_and_tasks_fit_their_episodes(simulated_data):
