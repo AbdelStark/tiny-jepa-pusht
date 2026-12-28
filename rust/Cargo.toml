@@ -1,0 +1,26 @@
+[package]
+name = "jepa_pusht"
+version = "0.1.0"
+edition = "2021"
+description = "Bit-exact integer JEPA encoder, predictor, and CEM planner for Push-T"
+license = "MIT"
+
+[lib]
+name = "jepa_pusht"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "jepa-plan"
+path = "src/bin/jepa-plan.rs"
+
+[dependencies]
+sha2 = { version = "0.10", default-features = false }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+opt-level = 3
+
+[profile.release.package.jepa_pusht]
+opt-level = "s"
