@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from jepa_pusht.distribution import cleared
 from jepa_pusht.gate import verified_evidence
 from jepa_pusht.provenance import read_json, resolve_output, resolve_root
 from jepa_pusht.records import MODEL, exact, require
@@ -13,6 +14,8 @@ from jepa_pusht.results import GATE, SELECTIONS, freeze_commit, read_result
 def check(root: Path) -> str:
     bundle = resolve_output(root, "web/bundle.json")
     released = bundle.exists() and read_json(bundle).get("status") == "released"
+    approved = cleared(root)
+    require(not released or approved, "rights", "E_GATE")
     staged = {
         path.relative_to(root).as_posix()
         for path in (root / "results").rglob("*")
