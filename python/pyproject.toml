@@ -1,0 +1,48 @@
+[project]
+name = "jepa-pusht"
+version = "0.1.0"
+description = "Byte-scale JEPA world model for Push-T with bit-exact integer inference"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+train = [
+  "torch>=2.2",
+  "huggingface_hub>=0.23",
+  "h5py>=3.10",
+  "transformers>=4.50,<5",
+]
+eval = [
+  "stable-worldmodel",
+]
+dev = [
+  "pytest>=8.0",
+]
+
+[project.scripts]
+jepa-pusht = "jepa_pusht.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["jepa_pusht*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.uv]
+extra-index-url = ["https://download.pytorch.org/whl/cpu"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

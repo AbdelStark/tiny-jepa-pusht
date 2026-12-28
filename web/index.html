@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Byte-scale JEPA Push-T</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <p class="kicker">Integer JEPA · bit-exact CEM</p>
+        <h1>Push-T in a packed world model</h1>
+      </div>
+      <div class="status-pills">
+        <span id="weight-label" class="pill warn">UNTUNED / SMOKE WEIGHTS</span>
+        <span id="runtime-label" class="pill">WASM loading…</span>
+      </div>
+    </header>
+
+    <main class="split">
+      <section class="pane">
+        <div class="pane-head">
+          <h2>Closed-loop Push-T</h2>
+          <p>Drag the green T to set the goal. The planner sees pixels only.</p>
+        </div>
+        <canvas id="world" width="512" height="512"></canvas>
+        <div class="controls">
+          <button id="btn-reset" type="button">Reset episode</button>
+          <button id="btn-step" type="button">Plan + step</button>
+          <button id="btn-run" type="button">Run closed loop</button>
+          <button id="btn-stop" type="button">Stop</button>
+        </div>
+        <dl class="meta">
+          <div><dt>Steps</dt><dd id="step-count">0 / 50</dd></div>
+          <div><dt>Success</dt><dd id="success-flag">no</dd></div>
+          <div><dt>Seed</dt><dd id="seed-label">42</dd></div>
+        </dl>
+      </section>
+
+      <section class="pane">
+        <div class="pane-head">
+          <h2>Imagined latent rollout</h2>
+          <p>Each point is one predicted latent after an action block.</p>
+        </div>
+        <canvas id="latent" width="512" height="320"></canvas>
+        <div class="bytes">
+          <div>
+            <p class="label">Deployed model</p>
+            <p id="byte-count" class="big">—</p>
+          </div>
+          <div>
+            <p class="label">LeWM teacher</p>
+            <p class="big muted">72.3 MB</p>
+          </div>
+        </div>
+        <div class="hash-block">
+          <p class="label">Deterministic SHA-256 plan hash</p>
+          <code id="plan-hash">—</code>
+        </div>
+        <p id="cost-line" class="cost">Best latent cost: —</p>
+        <p class="note">
+          Smoke weights are randomly initialized and packed for bit-exact playback.
+          They are not a distilled Push-T controller. Official success rates stay
+          pending until the GPU runbook finishes.
+        </p>
+      </section>
+    </main>
+    <script src="pusht.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
