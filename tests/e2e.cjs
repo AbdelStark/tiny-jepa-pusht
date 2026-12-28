@@ -54,6 +54,14 @@ async function checkPage(browser,url,tasks,expected) {
   const bytes = (await load("model.jepa")).length;
   assert.equal(await text(page,"bytes"),bytes.toLocaleString("en-US")+" bytes");
   assert.equal(await text(page,"futures"),"9,000");
+  // A width change must leave the height stable before the observer redraws the plot.
+  assert.ok(await page.locator("#chart").evaluate(chart => {
+    const height = chart.viewBox.baseVal.height;
+    chart.style.width = "75%";
+    const narrow = chart.clientHeight;
+    chart.style.removeProperty("width");
+    return height === narrow && height === chart.clientHeight;
+  }));
   await page.locator("#run").press("Enter");
   await page.waitForFunction(() => /^[a-f0-9]{64}$/.test(document.querySelector("#hash").textContent));
   assert.equal(await text(page,"hash"),expected[0].hashes[0]);

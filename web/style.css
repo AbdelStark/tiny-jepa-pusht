@@ -33,7 +33,8 @@ dl div { margin-bottom: 6px; }
 dt { font-size: 13px; color: var(--muted); }
 dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 .chart { position: relative; }
-#chart { width: 100%; height: auto; display: block; }
+/* Keep the SVG height stable when the observer updates the viewBox width. */
+#chart { width: 100%; height: 220px; display: block; }
 #chart text { fill: var(--muted); font-size: 12px; }
 #chart .grid { stroke: var(--rule); stroke-width: 1; }
 #chart .imagined, #chart .actual { fill: none; stroke-width: 2; stroke-linejoin: round; }
