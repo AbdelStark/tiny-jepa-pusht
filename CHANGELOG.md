@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12-28)
+
+The [frozen controller](models/z96_int8.md) uses 182,384 bytes. Its
+[measurement records](README.md#measurements) include 211 successes in
+500 test tasks and zero for the zero-action control. The tasks share 19
+demonstrations. The demo exposes 50 of the states. Treat the intervals
+as descriptive. The separate 50-task comparison yielded 27 student and
+46 teacher successes. Forty-four tasks share a training demonstration.
+
+- Reproduce the 96-dimensional controller from the CPU training recipe.
+  The measured graph SHA-256 is
+  `bed90a3f5b499cc278138cc8852e937cd0043f68ed504d3ffbb28c7168cf8772`.
+- Replay [18 plans](fixtures/golden.json) across three engines, including
+  the original baseline vectors. The browser runs on the local device.
+  Its contact physics and task outcomes are diagnostic.
 
 - Validate source pins, split demonstrations before scaling, bind teacher
   labels to receipts, record the projection, and separate development
@@ -24,7 +38,10 @@ There are no pending deprecations.
 Release evidence belongs with the freeze commit, model card, task records,
 paired timings and [checked artifacts](docs/REPRODUCE.md#release-verification).
 Publish corrections under a new version, with original hashes and the impact
-on each table. No version in this log claims a measured stable release.
+on each table. The v1.0.0 native package targets `aarch64-apple-darwin`.
+Other hosts can build from source. Use the
+[installation guide](docs/REPRODUCE.md#installation-and-packaging) and
+verify the complete download against its versioned checksum file.
 
 ## 0.2.0 source baseline
 
