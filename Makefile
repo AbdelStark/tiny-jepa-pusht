@@ -20,7 +20,13 @@ setup: ## Install the Python environment and the WASM target
 	rustup target add wasm32-unknown-unknown
 
 native: ## Build the native planner (cdylib and CLI)
+ifeq ($(shell uname -s),Darwin)
+	# Exclude build paths before the linker derives the CLI UUID. Keep library flags unchanged.
+	cd rust && cargo build --release --locked --lib
+	cd rust && cargo rustc --release --locked --bin jepa-plan -- -C link-arg=-Wl,-S
+else
 	cd rust && cargo build --release --locked
+endif
 
 wasm: ## Build the browser runtime into web/
 	cd rust && RUSTFLAGS="-C target-feature=+simd128 -C strip=symbols" cargo build --release --locked --lib --target wasm32-unknown-unknown
