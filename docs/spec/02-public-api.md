@@ -131,6 +131,14 @@ bytes. On success stdout is one JSON object
 Use [the CLI protocol](05-observability.md#streams) for remaining commands.
 Never emit a success object after a failed write.
 
+In v1.1, `make demo` selects `z96_motion`. `make demo MODEL=z96_int8`
+selects the earlier graph. The name argument to the CLI remains mandatory.
+Training, export and historical evaluation retain their original defaults.
+Use the [checkout targets](../REPRODUCE.md#motion-student) `make adapt`,
+`make screen-motion` and `make replay-motion` for the new protocol.
+They take no arguments and exit nonzero on any comparison failure.
+Both graphs use the same v2 readers and planning calls.
+
 ## Minimal replay
 
 From an installed development checkout after `make native`, run in `python/`.

@@ -39,8 +39,12 @@ consent. Never reuse a version or quietly replace an archive.
 
 ## Support
 
-We patch the latest stable minor. Until a stable release exists, we address
-verified problems on the default branch. Older versions require an upgrade.
+We patch the latest stable minor. Older versions require an upgrade.
+Verify the complete signed archive before serving either page. The results
+page checks comparison and replay lengths and digests before displaying
+measurements. Those checks detect mixed deployments or corrupt responses.
+They cannot protect against replacement of the page and its verifier.
+Roll back the entire site together on a mismatch.
 The controller is an offline research demonstration for simulated Push-T.
 It has no validated physical actuation or safety envelope. Review the
 [trust boundaries](docs/spec/06-security.md#local-boundaries) before opening

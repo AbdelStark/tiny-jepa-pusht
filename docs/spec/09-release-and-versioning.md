@@ -10,6 +10,7 @@ independently of the binary format and evidence schema.
 | `v0.3` | Reproducible CPU install, offline checks, validated data and graph boundaries, versioned stage primitives, three-way integer vectors and stable host contracts. No measured model required. |
 | `v0.4` | Verified labels, full training and export, honest diagnostics, simulator integration, evidence validator and a frozen development candidate. No release claim from a development score. |
 | `v1.0` | All [release criteria](00-overview.md#release-criteria), real paired runs, rights review, reviewed static bundle, packaging, timing records, documentation and rollback rehearsal. |
+| `v1.1` | [Motion gate](00-overview.md#motion-release), original vectors plus the new graph, paired local traces, release-host timings and a signed replacement bundle. |
 
 Milestones are delivery groups. Specific prerequisites govern merges. A
 failed scientific gate keeps v1 open even when all software tests pass.
@@ -23,6 +24,11 @@ types and accepted plan bytes. Minor releases add compatible capabilities.
 A changed plan for an already valid input, removed option, changed enum
 meaning or ABI layout requires a major release and explicit migration.
 Rejecting a previously accepted invalid input is a documented fix.
+
+Changing the default demo graph changes one input. An explicit v1.0 graph
+with identical images, seed and solver must produce the old plan bytes.
+A new protocol cannot overwrite the previous task records. Cite both the
+tag and graph digest when reporting measurements.
 
 **DEPRECATION.** Announce a replacement, rationale, warning and earliest
 removal in `CHANGELOG.md`, API docs and release notes. Keep the old path

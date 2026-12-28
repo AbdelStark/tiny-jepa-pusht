@@ -18,6 +18,14 @@ read the validated records. Demo assembly copies the same file and draws tasks
 from those inputs. Fixture generation records reference responses for parity
 and page tests. Publication requires all branches to finish.
 
+For [v1.1](../rfcs/RFC-0013-motion-student.md), the base checkpoints, verified label
+shards and base integer encoder feed `checks/adapt.py`. Its calibrated output
+must match the registered motion graph. `checks/motion_tasks.py` reconstructs
+both cohorts. `checks/replay_motion.py` compares controls and forecasts.
+`motion.py` recomputes the decision and site data from ordered outcomes.
+`checks/replays.py` verifies the separate simulator traces. No browser
+measurement enters either release gate.
+
 ## Ownership
 
 Paths below are relative to [the Python package](../../python/jepa_pusht/)

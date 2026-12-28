@@ -5,6 +5,18 @@ This index maps that scope to executable checks. The [runbook](../REPRODUCE.md)
 gives the commands in order. Runtime parity, training reproducibility,
 control quality and distribution approval answer different questions.
 
+## Motion release
+
+[The motion decision](../rfcs/RFC-0013-motion-student.md) adds four checks.
+Keep the v1.0 evidence in the matrix below.
+
+| Question | Execution | Required observation |
+| --- | --- | --- |
+| Can the student be rebuilt? | [Training replay](../REPRODUCE.md#motion-student), `make adapt` | Same bytes and calibration from verified labels on the reference host. |
+| Can the comparison be reproduced? | `make screen-motion`, `make replay-motion` | 950 screened episodes, 190 reachable goals, matching policy outcomes and forecasts for both released graphs. |
+| Is the claim supported? | `make evidence gate report`, `git diff --exit-code` | Both decisions pass, bootstrap and movement gains match, no table drift. |
+| Do hosts agree? | `make parity e2e release-check` | 23 complete plans, 41 rejected cases, 50 paired paths and a matching installation. |
+
 ## Review matrix
 
 Run `make check` after setup. Run `make wasm`, check for a clean web

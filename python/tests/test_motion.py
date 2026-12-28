@@ -12,7 +12,7 @@ import torch
 
 from checks.adapt import reserve, reweight
 from checks.replay_motion import PixelControl, ablate, centroid
-from jepa_pusht import motion
+from jepa_pusht import motion, report
 from jepa_pusht.bundle import validate_bundle
 from jepa_pusht.errors import StageError
 from jepa_pusht.format import load
@@ -34,6 +34,7 @@ def test_gate_recomputes_ordered_primary_and_stress_results():
     assert contrast["all"]["better"] == 19
     assert contrast["all"]["interval"] == pytest.approx([0.22701754385964912, 0.30245614035087715])
     assert motion.passes(contrast)
+    assert motion.passes({**contrast, "all": {**contrast["all"], "demo_effect": 0.05}})
     for k in ("demo_effect", "task_effect"):
         assert not motion.passes({**contrast, "move": {**contrast["move"], k: 0}})
     for update in ({"demo_effect": 0.049999}, {"interval": [0, 0.07]}):
@@ -44,6 +45,20 @@ def test_gate_recomputes_ordered_primary_and_stress_results():
         [50],
         [75],
     ]
+
+
+def test_comparison_tables_preserve_historical_evidence():
+    for full, name in ((False, "README.md"), (True, motion.CARD)):
+        source = (ROOT / name).read_text(encoding="utf-8")
+        assert report.insert_motion(ROOT, source, full=full) == source
+        assert ("Mixed predictor + correction" in source) == full
+        for marker in ("", report.MOTION_START * 2):
+            with pytest.raises(StageError, match="motion_markers"):
+                report.insert_motion(ROOT, source.replace(report.MOTION_START, marker), full=full)
+    with pytest.raises(StageError, match="motion_markers"):
+        report.insert_motion(
+            ROOT, report.START + report.MOTION_START + report.MOTION_END, full=False
+        )
 
 
 def test_reject_changed_study_even_when_total_does_not_change(tmp_path):

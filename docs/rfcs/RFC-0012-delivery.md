@@ -160,8 +160,8 @@ and measured records land. Preserve the existing manual deployment boundary.
 
 ## Open Questions
 
-- **Q1 resolved on 2026-12-28 by @AbdelStark.** The 16-core arm64 host with 48 GiB on AC power qualifies for the [reference workload](../spec/08-performance-budget.md#qualification). The [review](../timing-review.json) binds all four [timing distributions](../timings/summary.json) to the v1.0.0 binaries. Requalify after a host or binary change.
-- **Q2 resolved on 2026-12-28 by @AbdelStark.** The [distribution inventory](../distribution.json) and [notices](../../NOTICE) cover the exported controller, replay states, simulator code and dependencies. Keep the upstream data and teacher checkpoint private. A changed input or distributed asset requires a new review.
+- **Q1 resolved on 2026-12-28 by @AbdelStark.** The 16-core arm64 host with 48 GiB on AC power qualifies for the [reference workload](../spec/08-performance-budget.md#qualification). The [review](https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.0.0/docs/timing-review.json) binds all four [timing distributions](https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.0.0/docs/timings/summary.json) to the v1.0.0 binaries. Requalify after a host or binary change.
+- **Q2 resolved on 2026-12-28 by @AbdelStark.** The [distribution inventory](https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.0.0/docs/distribution.json) and [notices](https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.0.0/NOTICE) cover the exported controller, replay states, simulator code and dependencies. Keep the upstream data and teacher checkpoint private. A changed input or distributed asset requires a new review.
 
 ## References
 

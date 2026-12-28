@@ -6,6 +6,12 @@ The reference, native library and browser must agree on every action byte.
 The release also needs a measured result for those exact weights in the pinned
 simulator. Training and physics have separate reproducibility limits.
 
+The [v1.1 controller](models/z96_motion.md) combines 94 learned visual
+features with two motion coordinates. [RFC-0013](docs/rfcs/RFC-0013-motion-student.md)
+defines its adaptation and paired continuation study. Use the original
+v1.0 decision for the archived model only. The new model must pass its
+own gate as well as preserving the old one.
+
 ## How to use this specification
 
 Start with the [release criteria](docs/spec/00-overview.md#release-criteria).
@@ -40,6 +46,7 @@ describe the starting point. Acceptance records a design decision, not its imple
 | [0010](docs/rfcs/RFC-0010-browser-demo.md) | Offline simulation and interactive replay | v1.0 |
 | [0011](docs/rfcs/RFC-0011-release-evidence.md) | Model promotion and measured reports | v1.0 |
 | [0012](docs/rfcs/RFC-0012-delivery.md) | Build, verification and distribution | v1.0 |
+| [0013](docs/rfcs/RFC-0013-motion-student.md) | Motion coordinates, paired evidence and replay | v1.1 |
 
 Use the [implementation tracker](docs/roadmap/IMPLEMENTATION.md) to find
 the issues for each [milestone](docs/spec/09-release-and-versioning.md#milestones),

@@ -18,8 +18,9 @@ deployed bytes. It makes no claim of novelty or superiority over other planners.
 
 ## Release criteria
 
-All rows are required. A negative result remains publishable as a research
-observation. It cannot qualify a controller for v1.
+All rows apply to the v1.0 baseline. Keep its artifacts and measurements
+intact for v1.1. A negative result remains publishable as a research
+observation. It cannot qualify a controller for release.
 
 | Invariant | Observable predicate | Rationale |
 | --- | --- | --- |
@@ -33,6 +34,17 @@ A measurement must name its system, task digest, versioned protocol, count,
 numerator, interval, model identity where applicable and environment. Keep
 the complete ordered outcomes, including failures. Do not copy a published
 score into a measured field. Never infer training status from an unset smoke bit.
+
+### Motion release
+
+**MOTION-GATE.** For v1.1, apply ONE-MODEL to `z96_motion` and retain
+EXACT-PLAN and REPLAYABLE. Fit on the original training demonstrations only.
+Use [the paired protocol](../rfcs/RFC-0013-motion-student.md#cohorts-and-estimands)
+in place of reusing the 500 examples for model selection. Require the
+[original gate](../../models/gate.json) and a [new passing receipt](../../models/z96_motion.gate.json).
+The 950 additional episodes share sources with earlier measurements.
+The 190 generated pushes test a second goal distribution. Report those
+and the 50 local replays separately. Neither can qualify the model.
 
 ## Boundaries
 

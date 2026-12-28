@@ -25,6 +25,14 @@ verification from the research stages that produce evidence.
    multipliers and layer shifts in a [v2 file](FORMAT.md). The registry
    retains the full digest, byte counts, calibration and parent identities.
 
+5. For [the motion variant](rfcs/RFC-0013-motion-student.md#representation-and-export),
+   preserve 94 visual targets from the first graph. Learn two more
+   coordinates from sums of commands between paired frames. Fit the
+   transition and proposal again. A fixed subnetwork implements the
+   command sum in the last two residual rows. A sixfold gain on these
+   axes increases their weight in the search cost. Quantize and calibrate
+   again. No additional inference code or observation enters the planner.
+
 ## Planning path
 
 The graph consumes two RGB arrays in height, width, channel order. Four
@@ -55,6 +63,12 @@ The [evaluation protocol](rfcs/RFC-0008-evaluation.md#protocol) reconstructs
 pinned states and goals in the upstream Python simulator. It executes up to
 25 actions before replanning and scores within a 50-step budget. A run must
 retain ordered outcome bits and companion task and demonstration lists.
+
+The [paired study](rfcs/RFC-0013-motion-student.md#cohorts-and-estimands)
+runs both graphs on the same 950 additional episodes using three seeds.
+It resamples the 19 source demonstrations as whole units. A separate
+set of 190 simulated pushes probes different contacts. The [model card](../models/z96_motion.md)
+gives the exact denominators, interventions and limitations.
 
 The [local demo](rfcs/RFC-0010-browser-demo.md#simulation) uses a separate
 floating-point physics and rendering port. A worker owns the simulator and
