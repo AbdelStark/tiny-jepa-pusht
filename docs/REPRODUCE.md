@@ -88,6 +88,7 @@ make labels SHARDS=36
 make train MODEL=z96_int8 SHARDS=36
 (cd python && uv run --frozen python checks/replay_training.py --work ../work)
 make export MODEL=z96_int8
+(cd python && uv run --frozen python checks/replay_training.py --work ../work --export)
 (cd python && uv run --frozen jepa-pusht fixture)
 make parity evidence
 ```
@@ -238,6 +239,32 @@ Run `checks/replay_training.py` with each work directory and compare
 `projection.npz`, `float.pt` and `final.pt` under `runs/z96_int8/` with
 `cmp`. Compare parsed metric rows in order. A changed input, source or
 dependency lock requires a new run identity.
+
+### Export replay
+
+After export, `checks/replay_training.py --export` also validates the
+registry against the private training receipt. It rebuilds the graph from
+the saved final checkpoint and 2,048 calibration starts in the first two
+shards. It requires the same whole-file digest and complete scale record.
+It reads development data only for the following comparison.
+
+For each of 1,505 development starts, encode both endpoint images with
+the integer reference and native library. Require exact agreement on
+each vector and all six trajectory states. Round standardized expert
+actions to the nearest 1/8192, ties to even, saturate to ±32,767 units
+and give both graphs the same actions. Compare the integers in latent
+or action units against the fused, fake-quantized student. Clip the float
+proposal to ±4. Report `sqrt(sum(squared_error) / sum(squared_reference))`
+over each population. Zero reference energy requires exact agreement.
+These are descriptive errors. The [seeded tolerances](spec/07-testing-strategy.md#invariants-under-test)
+apply to controlled fixtures.
+
+On the repeated CPU export, all 3,010 endpoint encodings and 1,505
+five-block trajectories matched between integer implementations. Relative
+RMS errors against the saved fused student were 0.000395 for the encoder,
+0.000617 for all predicted steps together, 0.000776 at step five and
+0.000460 for the proposal. These errors measure conversion fidelity and
+do not assess closed-loop task performance.
 
 ## Reading measurements
 

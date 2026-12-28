@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 import torch
 
+from checks.replay_training import compare_graph
 from jepa_pusht.errors import StageError
 from jepa_pusht.export import _Observed, calibrate, export_measured, export_student
 from jepa_pusht.format import CemConfig
@@ -111,6 +112,9 @@ def test_miniature_receipt_replay_and_metric_rejection(labels, tmp_path):
     path.write_bytes(raw)
     file, scales = export_measured(student, labels, cfg.bits, CemConfig(12, 4, 2), smoke=True)
     check_scales(scales, file, labels.archives, canonical=False)
+    errors = compare_graph(labels, student.eval(), file, scales["latent_scale"])
+    assert set(errors) == {"encoder", "rollout", "last_step", "proposal"}
+    assert all(0 <= value < 0.01 for value in errors.values())
     a, b = labels.image[labels.dev_starts[:2]]
     model = IntegerModel(file)
     expected = model.plan(a, b, 0)
