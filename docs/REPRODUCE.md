@@ -192,6 +192,7 @@ for judging inference latency.
 | Resume through shard 36 | [Label manifest](../results/runs/5ca7b093a51ff1411cb054f1764382b18371520c963193e5c7890c7cd9adc139/manifest.json) | 5,205.46 | 1,262,190,592 |
 | Verify the complete prefix again | [Label settings](../results/runs/5ca7b093a51ff1411cb054f1764382b18371520c963193e5c7890c7cd9adc139/settings.json) | 3.32 | 574,406,656 |
 | Train and quantize | [c6ed428](https://github.com/AbdelStark/tiny-jepa-pusht/commit/c6ed4289c4e9426f4e4a3e9bd6ac3c5f1a572f00), [training manifest](../results/runs/8b81df9f3e9bc03dab036d9e4b77bb959afd313a9d20d6b2246711ff27ace3ca/manifest.json) | 658.55 | 4,693,131,264 |
+| Repeat from seed zero | Same clean training revision and 36 verified shards in another work directory | 679.41 | 4,548,837,376 |
 
 Times and peak RSS come from `/usr/bin/time -l` around each frozen CLI
 invocation. Run `make labels SHARDS=1` twice before `make labels SHARDS=36`
@@ -218,6 +219,25 @@ integrity validation. `make evidence` checks these receipts and the
 per-shard identities offline. To repeat checkpoint replay, supply the
 private arrays, projection and model files from a matching run. A loss
 on development windows does not measure success at controlling the block.
+
+### Independent training replay
+
+A second process on the same host started from the same seed and verified
+inputs in a fresh work directory. It recomputed the projection and all
+17,500 updates. The projection archive and both serialized checkpoints
+matched the first run byte for byte. All 40 float and 20 fused state tensors
+matched exactly, as did the 35 metric rows after removing only `sec`.
+Exporting the second final checkpoint produced the same 182,384 bytes and
+identical scale records. This is a repeatability check on one host. It
+provides no additional test observations.
+
+To repeat, use the same clean source revision for both runs. Copy only
+the verified `expert/`, `tasks/` and `labels/` trees to a fresh work
+directory. Set the global `--work` option for the second training command.
+Run `checks/replay_training.py` with each work directory and compare
+`projection.npz`, `float.pt` and `final.pt` under `runs/z96_int8/` with
+`cmp`. Compare parsed metric rows in order. A changed input, source or
+dependency lock requires a new run identity.
 
 ## Reading measurements
 
