@@ -126,12 +126,15 @@ def cmd_eval(args) -> None:
         policy = ConstantPolicy()
     else:
         file = load(MODELS / f"{args.system}.jepa")
+        if args.no_proposal:
+            file = file.without_proposal()
         cem = CemConfig(*args.cem) if args.cem else file.header.cem
         policy = StudentPolicy(
             file, tasks, cem=cem, execute_blocks=args.execute_blocks, seed=args.seed,
             workers=args.workers,
         )  # fmt: skip
         settings = {"model_sha256": sha256_bytes(file.raw), "cem": vars(cem),
+                    "proposal": file.header.has_proposal,
                     "execute_blocks": args.execute_blocks, "seed": args.seed}  # fmt: skip
     report = evaluate(policy, data, tasks)
     print({k: v for k, v in report.items() if k != "outcomes"})
@@ -169,12 +172,11 @@ def cmd_report(args) -> None:
 
 
 def cmd_demo(args) -> None:
-    """Copy a model and the N random held-out test tasks into the browser demo."""
+    """Copy a model and the first N held-out test tasks into the browser demo."""
     data = _data(args)
-    tasks = TASKS["test"](data, None)
-    picks = np.random.default_rng(0).permutation(len(tasks))[: args.n]
+    tasks = TASKS["test"](data, args.n)
     rows = []
-    for episode, start in zip(tasks.episode[picks], tasks.start[picks]):
+    for episode, start in zip(tasks.episode, tasks.start):
         at = data.offset[episode] + start
         rows.append(
             {
@@ -250,6 +252,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--n", type=int)
     p.add_argument("--cem", type=int, nargs="+", help="samples elites iters [init_std]")
     p.add_argument("--execute-blocks", type=int, default=5)
+    p.add_argument("--no-proposal", action="store_true", help="start CEM from a zero mean")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--label", default="", help="suffix for the result file")

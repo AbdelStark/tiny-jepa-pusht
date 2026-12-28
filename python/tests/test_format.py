@@ -34,3 +34,10 @@ def test_planning_budget_can_be_replaced():
     _, file = export_random()
     changed = file.with_cem(CemConfig(64, 8, 5))
     assert changed.header.cem.iters == 5 and changed.tensors.keys() == file.tensors.keys()
+
+
+def test_without_proposal_drops_only_the_proposal():
+    _, file = export_random()
+    bare = file.without_proposal()
+    assert file.header.has_proposal and not bare.header.has_proposal
+    assert set(file.tensors) - set(bare.tensors) == {k for k in file.tensors if "prop." in k}

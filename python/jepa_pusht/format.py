@@ -87,6 +87,12 @@ class JepaFile:
         header = replace(self.header, cem=cem)
         return parse(serialize(header, self.tensors))
 
+    def without_proposal(self) -> JepaFile:
+        """The same model with CEM started from a zero mean."""
+        header = replace(self.header, flags=self.header.flags & ~FLAG_PROPOSAL)
+        kept = {k: v for k, v in self.tensors.items() if not k.startswith("prop.")}
+        return parse(serialize(header, kept))
+
     def byte_accounting(self) -> dict[str, int]:
         groups = {"weights": 0, "biases": 0, "requantization": 0}
         for name, t in self.tensors.items():

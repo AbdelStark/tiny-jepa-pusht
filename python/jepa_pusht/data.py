@@ -123,8 +123,12 @@ class ExpertData:
         return Episodes(f"official-seed{seed}", episode[picks], step[picks])
 
     def split_episodes(self, split: str, n: int, seed: int = 42) -> Episodes:
-        """Same sampling rule, restricted to the demos of one split."""
+        """Same candidate rows, restricted to the demos of one split.
+
+        Draws are nested: the first k tasks are the same for every n >= k, so systems
+        evaluated on different numbers of tasks can still be compared pairwise.
+        """
         episode, step = self._valid_rows()
         rows = np.flatnonzero(np.isin(episode, self.episodes_in(split)))
-        picks = np.sort(np.random.default_rng(seed).choice(rows, size=n, replace=False))
+        picks = np.random.default_rng(seed).permutation(rows)[:n]
         return Episodes(f"{split}-seed{seed}", episode[picks], step[picks])

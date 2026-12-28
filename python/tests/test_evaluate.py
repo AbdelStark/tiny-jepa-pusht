@@ -8,7 +8,7 @@ from tests.conftest import export_random
 
 
 class ReplayPolicy(ConstantPolicy):
-    """Replays the recorded actions, so it must reach every goal."""
+    """Replays the recorded actions."""
 
     def __init__(self, data, episodes):
         self.data, self.rows, self.t = data, data.offset[episodes.episode] + episodes.start, 0
@@ -23,7 +23,10 @@ def tasks(simulated_data):
     return simulated_data.split_episodes("train", 6, seed=3)
 
 
-def test_replaying_the_expert_succeeds(simulated_data, tasks):
+def test_replaying_the_expert_succeeds(simulated_data):
+    # From the first step only: later states omit the block's velocity, so a replay entered
+    # in the middle of a push is not guaranteed to follow the recording.
+    tasks = Episodes("starts", np.arange(6), np.zeros(6, int))
     report = evaluate(ReplayPolicy(simulated_data, tasks), simulated_data, tasks)
     assert report["success_rate"] == 1.0
 
@@ -55,3 +58,10 @@ def test_statistics():
     a, b = np.array([1] * 8 + [0] * 2), np.array([0] * 8 + [0] * 2)
     assert mcnemar_exact(a, a) == 1.0
     assert mcnemar_exact(a, b) == pytest.approx(2 / 2**8)
+
+
+def test_task_draws_are_nested(simulated_data):
+    small = simulated_data.split_episodes("train", 3)
+    large = simulated_data.split_episodes("train", 6)
+    assert large.episode[:3].tolist() == small.episode.tolist()
+    assert large.start[:3].tolist() == small.start.tolist()
