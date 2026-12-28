@@ -14,7 +14,7 @@ import numpy as np
 import torch
 
 from jepa_pusht.data import GOAL_OFFSET, Episodes, ExpertData
-from jepa_pusht.errors import ExecutionError, fail
+from jepa_pusht.errors import ExecutionError, fail, on_exit
 from jepa_pusht.format import CemConfig, JepaFile
 from jepa_pusht.metrics import ResultRecord, by_demo, summarize, timings
 from jepa_pusht.native import NativeModel
@@ -122,10 +122,8 @@ class StudentPolicy:
         self.sizes: list[int] = []
 
     def close(self) -> None:
-        try:
+        with on_exit(self.model.close):
             self.pool.shutdown(wait=True, cancel_futures=True)
-        finally:
-            self.model.close()
 
     def set_env(self, env: Any) -> None:
         if env.num_envs != len(self.seeds):
@@ -261,17 +259,17 @@ def evaluate(policy: Any, data: ExpertData, episodes: Episodes) -> ResultRecord:
     try:
         with ExitStack() as stack:
             if callable(getattr(policy, "close", None)):
-                stack.callback(policy.close)
+                stack.enter_context(on_exit(policy.close))
             episodes.validate(data)
             world = _world(len(episodes))
-            stack.callback(world.close)
+            stack.enter_context(on_exit(world.close))
             for env in world.envs.envs:
                 for hook in CALLABLES:
                     if not callable(getattr(env.unwrapped, hook["method"], None)):
                         fail("E_EVAL", "state_hooks")
             world.set_policy(policy)
             dataset = RenderedDataset(data)
-            stack.callback(dataset.env.close)
+            stack.enter_context(on_exit(dataset.env.close))
             started = time.perf_counter()
             result = world.evaluate(
                 dataset=dataset,

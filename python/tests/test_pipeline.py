@@ -142,6 +142,26 @@ def test_streams(capfd, tmp_path, monkeypatch, failure, code, status):
         assert len(list(tmp_path.rglob("manifest.json"))) == 1
 
 
+def test_cleanup_warns_before_original_failure(tmp_path, monkeypatch, capfd):
+    def dispatch(args, stage):
+        stage.begin({}, [], p.describe_host("integer", 1, 1))
+        with monkeypatch.context() as mp:
+            mp.setattr(Path, "unlink", Mock(side_effect=OSError("private cleanup detail")))
+            with p.reservation(tmp_path / "receipt"):
+                raise e.Invalid("E_DATA", "sequence")
+
+    monkeypatch.setattr(cli, "dispatch", dispatch)
+    assert cli.main(["--work", str(tmp_path), "data"]) == 1
+    out, err = capfd.readouterr()
+    assert not out and "private" not in err
+    start, warning, failure = map(json.loads, err.splitlines())
+    assert warning["event"] == "warning" and warning["code"] == "E_IO"
+    assert failure["kind"] == "error" and failure["code"] == "E_DATA"
+    assert start["run_id"] == warning["run_id"] == failure["run_id"]
+    assert not list(tmp_path.rglob("manifest.json"))
+    assert e.CLEANUP_WARNING.get() is None
+
+
 def test_clock_skew_and_redaction(tmp_path, monkeypatch):
     from jepa_pusht import pipeline
 

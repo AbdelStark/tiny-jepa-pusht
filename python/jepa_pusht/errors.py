@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 from typing import NoReturn, TypedDict
+
+CLEANUP_WARNING: ContextVar[Callable[[str], None] | None] = ContextVar(
+    "cleanup_warning", default=None
+)
 
 MESSAGES = {
     "E_USAGE": "Invalid command or arguments. See --help.",
@@ -108,3 +115,23 @@ def classify(error: BaseException) -> StageError:
     if isinstance(error, MemoryError):
         return ExecutionError("E_LIMIT")
     return ExecutionError("E_INTERNAL")
+
+
+@contextmanager
+def on_exit(release: Callable[[], object]) -> Iterator[None]:
+    """Keep the original fault if returning a resource fails during unwinding."""
+    try:
+        yield
+    except BaseException as primary:
+        try:
+            release()
+        except Exception as secondary:
+            code = classify(secondary).code
+            primary.add_note(f"Cleanup also failed ({code})")
+            warn = CLEANUP_WARNING.get()
+            if warn is not None:
+                with suppress(Exception):
+                    warn(code)
+        raise
+    else:
+        release()
