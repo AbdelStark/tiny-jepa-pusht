@@ -15,7 +15,10 @@ as descriptive. The separate 50-task comparison yielded 27 student and
 - Replay [18 plans](fixtures/golden.json) across three engines, including
   the original baseline vectors. The browser runs on the local device.
   Its contact physics and task outcomes are diagnostic.
-
+- Verify the [paired timings](docs/REPRODUCE.md#release-timing-and-identity)
+  against the distributed binaries. The [selection policy](models/gate.json)
+  was frozen at `8458ec1ec5616ee199ac19a191de869d12f58be6` before the
+  official and test evaluations.
 - Validate source pins, split demonstrations before scaling, bind teacher
   labels to receipts, record the projection, and separate development
   selection from frozen test evaluation.

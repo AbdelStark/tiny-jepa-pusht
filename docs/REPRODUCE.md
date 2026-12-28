@@ -413,7 +413,7 @@ The maintainer must review [all asset decisions](distribution.json),
 including the derived model and task states. Record the approval against
 the exact version or digest. Do not ship the input weights, raw data or
 private checkpoints. Q1 and Q2 in [the delivery RFC](rfcs/RFC-0012-delivery.md#open-questions)
-remain release conditions until reviewed.
+record the two approvals for v1.0.0. Recheck both on any change to the covered assets or host.
 
 ### Release checklist
 
@@ -458,8 +458,7 @@ remain release conditions until reviewed.
 
 ## Frozen run of 2026-12-28
 
-The [model card](../models/z96_int8.md) covers the candidate on this
-local branch. Its [registry](../models/z96_int8.json) has SHA-256
+The [model card](../models/z96_int8.md) covers the frozen controller. Its [registry](../models/z96_int8.json) has SHA-256
 `8b986ef472d0a8c7abed0d839ef2bc413356ee19b342279bbc883585fe936745`.
 The [export settings](../results/runs/9ea045f53ac95a3b8727b79055b3335e257b60188240da3eca411fbe3f6e8775/settings.json)
 used clean revision `1655bc9c3eaad1b2e64191d403fc0127a9271632` following
@@ -500,11 +499,11 @@ these states. This limits the meaning of a held-out result. See the
 
 ### Local replay and timing record
 
-The staged [bundle](../web/bundle.json) has SHA-256
-`fb3edfa5568f1af6f1f1910419c589225f6c7738736a435248d2396dba373192`.
+The v1 [bundle](../web/bundle.json) has SHA-256
+`457ed546fa79ddef34a38acb2837aaff322910792f9f72a588d40d37003e7efc`.
 The 115,716-byte module has SHA-256
 `e879024a839092891d885ab0a73372ee11f07d0fa118196e63f8c565caa2d36b`.
-It uses the frozen graph. Its status remains `candidate`.
+It uses the frozen graph. Its status is `released`.
 After `make serve`, run `await window.jepaDemo.benchmark(50)` in the
 local page console when ready. The 50 task IDs, 82 plan hashes in order
 and 19 local successes agreed with a separate native replay. For that
@@ -514,23 +513,27 @@ with seed `(42 << 40) ^ (id << 8) ^ replan`. Apply up to 25 actions per
 plan, checking success after each step. Stop on success or after two
 plans. These local rollouts use a different simulator from the scorecard.
 
-[Timing records](timings/summary.json) come from `make bench` on clean
-revision `b84bcc4d8d8601285c2cda56f9dfe7e075fcdffc`. Runtime source was
-`df964746c5ec9d73fd3e6891c7e8ad18bb9b9056`, the same version used for
-the native evaluation. The 16-core arm64 host with 48 GiB of RAM used
-AC power and reported no thermal warning. Each of four independent
-processes used three warmups and 20 measured plans. All four passed on
-the first attempt. The table rounds the values after comparison.
+### Release timing and identity
+
+[Final timings](timings/summary.json) come from `make bench` on clean
+revision `7d9d6f39678d9eb311ec51a781b1dc287d162a58`. The 16-core
+arm64 host with 48 GiB of RAM used AC power and reported no thermal
+warning. Each of four independent processes used three warmups and
+20 measured plans. All four passed on the first attempt. The table
+rounds after the comparisons in the [budget](spec/08-performance-budget.md#qualification).
 
 | Model and runtime | Median ms | p95 ms | Plans/s | Peak bytes | Scope |
 | --- | ---: | ---: | ---: | ---: | --- |
-| [Control native](timings/1/control-native.json) | 126.17 | 145.10 | 7.62 | 40,697,856 | Process RSS |
-| [Control module](timings/1/control-wasm.json) | 368.41 | 382.00 | 2.70 | 2,359,296 | Linear memory |
-| [Student native](timings/1/model-native.json) | 131.49 | 134.02 | 7.60 | 41,222,144 | Process RSS |
-| [Student module](timings/1/model-wasm.json) | 386.24 | 391.33 | 2.59 | 2,359,296 | Linear memory |
+| [Control native](timings/1/control-native.json) | 126.17 | 129.39 | 7.92 | 40,157,184 | Process RSS |
+| [Control module](timings/1/control-wasm.json) | 367.46 | 373.84 | 2.72 | 2,359,296 | Linear memory |
+| [Student native](timings/1/model-native.json) | 127.82 | 128.86 | 7.81 | 40,894,464 | Process RSS |
+| [Student module](timings/1/model-wasm.json) | 374.48 | 377.28 | 2.67 | 2,359,296 | Linear memory |
 
-The [host and redistribution decisions](rfcs/RFC-0012-delivery.md#open-questions)
-remain with the maintainer. Repeat the timings on the reviewed release
-build. Do not copy the candidate receipt, sign-off or runtime digest to
-a different build. Follow the [release checklist](#release-checklist)
-to verify and restore a complete site.
+The [review](timing-review.json) covers the release runtime from
+`7da5bf80aab6e5a17765054ad801a0696d7b1762`. The native library SHA-256 is
+`a0097db52d0e7f6fd41e1014fd806cda68e963933212c59cc1ff4ca77ba7f397`.
+The [earlier measurements](timings-candidate/summary.json) used runtime
+`df964746c5ec9d73fd3e6891c7e8ad18bb9b9056`, also used to score the
+student. The package version changed the native digest. The module
+bytes and all 18 golden plans stayed equal. The [release checklist](#release-checklist)
+requires a fresh paired run on any change to the runtime or measurement host.

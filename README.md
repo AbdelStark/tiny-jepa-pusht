@@ -9,6 +9,18 @@ physics rollout. A separate simulator scores the controller.
 
 [Specification](SPEC.md) · [Architecture](docs/ARCHITECTURE.md) · [Reproduction](docs/REPRODUCE.md) · [Work tracker](docs/roadmap/IMPLEMENTATION.md) · [Verification](docs/roadmap/VALIDATION.md)
 
+## Try the controller
+
+[Open the planner](https://abdelstark.github.io/tiny-jepa-pusht/) or
+[download v1.0.0](https://github.com/AbdelStark/tiny-jepa-pusht/releases/tag/v1.0.0).
+Press **Run** to compare the dashed prediction with the observed distance.
+Drag the goal to test a different push. All planning runs locally.
+
+The model occupies 182,384 bytes. The browser module adds 115,716 bytes.
+On the [reference workload](docs/REPRODUCE.md#release-timing-and-identity)
+the module planned in 374 ms at the median and 377 ms at p95.
+The [research score](#measurements) comes from a separate simulator.
+
 ## Local replay
 
 Use the pinned toolchain in `rust-toolchain.toml`, Python 3.12.16 with
