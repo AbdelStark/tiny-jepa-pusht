@@ -19,6 +19,7 @@ or in a browser tab.
 <!-- BEGIN results -->
 | System | Size | Official, 50 tasks | Held-out demos | Median plan |
 | --- | ---: | ---: | ---: | ---: |
+| LeWM teacher, upstream planner | 72.3 MB | 92.0% (46/50) [81, 97] | 89.0% (89/100) [81, 94] | 7.4 s |
 | **Student, base int8** | 287 kB | 84.0% (42/50) [71, 92] | 80.8% (404/500) [77, 84] | 10 ms |
 | Student, base int4 | 149 kB | 78.0% (39/50) [65, 87] | 73.8% (369/500) [70, 77] | 8 ms |
 | Student, small int8 | 182 kB | 82.0% (41/50) [69, 90] | 69.8% (349/500) [66, 74] | 7 ms |
@@ -30,11 +31,19 @@ or in a browser tab.
 Brackets are 95% Wilson intervals. Each task starts from a recorded state and asks for the state 25
 steps later. It counts as solved if, within 50 steps, the pusher and block come within 20 px of the
 goal and the block within 20°. *Official* is the 50-task draw of LeWM's evaluation script. *Held-out*
-tasks come from 19 demonstrations that the student never saw. Latency is per plan with four plans
-running in parallel on 4 vCPUs.
+tasks come from 19 demonstrations that the student never saw. Latency is per plan on 4
+vCPUs: with four plans in parallel for the student, and batch time divided by plans for the teacher,
+which also evaluates 9,000 candidate futures per plan where the student evaluates 192.
 
-The LeWM paper reports 96.0 ± 2.8% for the teacher on Push-T. A rerun of its checkpoint in this
-evaluator is in progress and will be added to the table.
+**Against the teacher.** The student is about 8 points behind. On the same tasks it solves 42 of 50
+against 46 (official) and 81 of 100 against 89 (held-out). Neither gap is statistically significant
+(p = 0.34 and 0.17), but these samples are too small to call the two equal. The teacher ran on fewer
+held-out tasks because it needs 7.4 s per plan on this CPU. Its 92% on official tasks is in line with
+the 96.0 ± 2.8% in the LeWM paper.
+
+The comparison is not like for like in one respect: the student replans every 5 steps, the teacher
+every 25 with LeWM's own planner. On LeWM's schedule the student falls clearly behind on held-out
+tasks (59 of 100 against 89).
 
 ![Success on held-out demonstrations for every variant](docs/figures/success.svg)
 
