@@ -289,3 +289,20 @@ pub(crate) fn cost(z: &[i16], goal: &[i16]) -> i64 {
         })
         .sum()
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn widen_each_partial_dot() {
+        for n in [255, 256, 257, 65536] {
+            let x = vec![i16::MIN; n];
+            for w in [-127i16, 127] {
+                assert_eq!(dot(&x, &vec![w; n]), -32768 * i64::from(w) * n as i64);
+            }
+        }
+        assert_eq!(
+            cost(&[i16::MIN; 192], &[i16::MAX; 192]),
+            192 * 65535i64.pow(2)
+        );
+    }
+}
