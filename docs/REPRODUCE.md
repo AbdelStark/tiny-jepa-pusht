@@ -386,10 +386,13 @@ jepa-pusht --help
 
 On macOS the [target configuration](../rust/.cargo/config.toml) sets the
 library install name to `@rpath/libjepa_pusht.dylib`. Link C clients with
-a search path for the unpacked library. Build from the repository's `rust/`
-directory to pick up that configuration. Compiler-generated executable
-identifiers and signatures can differ across build directories. Always
-verify the digest of the distributed archive.
+a search path for the unpacked library. Use `make native` to apply the
+configuration. On macOS it omits CLI debug paths at link time so they
+cannot affect the executable UUID and signature. The shared library
+uses the measured release flags. To check reproducibility on one host,
+run `make package` from two separate clean checkouts of the same commit
+and compare `build/package/SHA256SUMS` with `cmp`. Verify the digest
+of the distributed archive separately.
 
 Run the [minimal replay](spec/02-public-api.md#minimal-replay) with the
 unpacked smoke graph path. The Python archive provides no shared library.
