@@ -47,6 +47,10 @@ and [browser test lock](../../package-lock.json). The constraints below
 specify the direct dependencies. Transitives, marker-specific versions,
 sources and integrity hashes are fixed by the three locks. Refresh locks
 only in a reviewed change with dependency, licence and parity diffs.
+Verify producer locks against the original commits. During lockstep release
+preparation allow only the local package version line in the two package
+locks to move from the producer version to the current source version.
+This keeps the measured dependency bytes fixed across a release bump.
 
 | Constraint for v1 | Why |
 | --- | --- |

@@ -7,7 +7,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from jepa_pusht import teacher
+from jepa_pusht import __version__, teacher
 from jepa_pusht.data import SOURCES, SPLIT_DIGEST
 from jepa_pusht.errors import fail
 from jepa_pusht.format import JepaFile, load
@@ -15,6 +15,7 @@ from jepa_pusht.provenance import (
     COMMIT,
     Manifest,
     Ref,
+    byte_ref,
     checked_ref,
     digest,
     fields,
@@ -86,6 +87,20 @@ def published(root: Path, run: Manifest, name: str) -> Path:
     return resolve_output(root, f"results/runs/{run['run_id']}/{name}")
 
 
+def check_lock(root: Path, run: Manifest, item: Ref) -> None:
+    # Packaging changes the project's own version after a candidate has been measured.
+    path = item["path"]
+    original = revision_bytes(root, run["commit"], path)
+    exact(item, byte_ref(original, path), "lock")
+    name = {"python/uv.lock": "jepa-pusht", "rust/Cargo.lock": "jepa_pusht"}.get(path)
+    if name:
+        prefix = f'[[package]]\nname = "{name}"\nversion = "'
+        recorded = (prefix + run["package"] + '"\n').encode()
+        require(original.count(recorded) == 1, "lock_package", "E_INTEGRITY")
+        original = original.replace(recorded, (prefix + __version__ + '"\n').encode())
+    verify_ref(resolve_output(root, path), byte_ref(original, path))
+
+
 def check_run(root: Path, run: Manifest, stage: str, precision: str) -> dict[str, Any]:
     validate_manifest(run)
     exact(
@@ -95,12 +110,7 @@ def check_run(root: Path, run: Manifest, stage: str, precision: str) -> dict[str
     )
     exact(run["settings"]["path"], f"work/settings/{run['settings']['sha256']}.json", "settings")
     for item in run["locks"]:
-        verify_ref(resolve_output(root, item["path"]), item)
-        require(
-            sha256_bytes(revision_bytes(root, run["commit"], item["path"])) == item["sha256"],
-            "lock",
-            "E_INTEGRITY",
-        )
+        check_lock(root, run, item)
     settings = run_settings(published(root, run, "settings.json"), run)
     exact(read_json(published(root, run, "manifest.json")), run, "manifest")
     return settings

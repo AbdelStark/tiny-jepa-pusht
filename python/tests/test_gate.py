@@ -167,3 +167,18 @@ def test_retained_card_and_decision(corpus):
         card.write_text("stale")
         with pytest.raises(StageError):
             retain(corpus, check=True)
+
+
+def test_lockstep_version_rollover_preserves_only_the_local_package(corpus, monkeypatch):
+    from jepa_pusht import registry
+
+    original = registry.__version__
+    monkeypatch.setattr(registry, "__version__", "1.0.0")
+    with mutate(corpus / "python/uv.lock") as py, mutate(corpus / "rust/Cargo.lock") as rs:
+        for path, name in ((py, "jepa-pusht"), (rs, "jepa_pusht")):
+            prefix = f'name = "{name}"\nversion = "'
+            path.write_text(path.read_text().replace(prefix + original + '"', prefix + '1.0.0"'))
+        registry.read_registry(corpus)
+        py.write_bytes(py.read_bytes() + b"\n")
+        with pytest.raises(StageError):
+            registry.read_registry(corpus)
