@@ -65,6 +65,18 @@ async function checkPage(browser,url,tasks,expected) {
   await page.locator("#run").press("Space");
   await page.waitForFunction(() => document.querySelector("#run").textContent==="Run again");
   assert.equal(await text(page,"hash"),expected[0].hashes.at(-1));
+  await page.setViewportSize({width:320,height:840});
+  await page.waitForFunction(() => {
+    const label = document.querySelector("#chart text");
+    return parseFloat(getComputedStyle(label).fontSize) * label.getScreenCTM().d >= 11.9;
+  });
+  await page.locator("summary").click();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const tick = page.locator("#chart text").filter({hasText:/^25$/});
+  await tick.hover();
+  assert.match(await text(page,"tip"),/^Step 25 ·/);
+  await page.locator("summary").click();
+  await page.setViewportSize({width:1280,height:900});
   const outcomes = await page.evaluate(n => window.jepaDemo.benchmark(n),expected.length);
   assert.deepEqual(outcomes,expected.map(({success,hashes},i) => ({id:tasks[i].id,success,hashes})));
   assert.match(await text(page,"status"),/6 of 6 completed tasks/);

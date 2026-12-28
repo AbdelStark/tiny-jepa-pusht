@@ -72,7 +72,8 @@ function showImage(id, rgb) {
 
 
 // Both the plot and the table use the same time axis and initial distance.
-const xAt = step => 67 + step / BUDGET * 435;
+const chart = $("chart");
+const xAt = step => 67 + step / BUDGET * (chart.viewBox.baseVal.width - 85);
 const rawUnits = () => actual[0]?.[1] === 0;
 const scaled = d => rawUnits() ? d : d * 100 / (actual[0]?.[1] || 1);
 const label = v => rawUnits() ? `${Math.round(v)} u` : `${Math.round(v)}%`;
@@ -85,7 +86,10 @@ function rows() {
 }
 
 function drawChart() {
-  const chart = $("chart");
+  // Keep the axis labels in CSS pixels even when the panels stack on a phone.
+  const width = chart.clientWidth;
+  if (!width) return;
+  chart.viewBox.baseVal.width = width;
   chart.replaceChildren();
   $("tip").hidden = true;
   $("units").textContent = rawUnits() ? "Raw latent units (u). Initial distance is zero." :
@@ -98,7 +102,8 @@ function drawChart() {
     if (text !== undefined) node.textContent = text;
     chart.append(node);
   };
-  for (const step of [0,10,20,25,30,40,50]) {
+  const ticks = width < 360 ? [0,10,25,40,50] : [0,10,20,25,30,40,50];
+  for (const step of ticks) {
     svg("text",{ x:xAt(step), y:208, "text-anchor":"middle" },step);
   }
   for (const value of [0,top/2,top]) {
@@ -107,7 +112,8 @@ function drawChart() {
     svg("text",{ x:57, y:y+4, "text-anchor":"end" },label(value));
   }
   if (!actual.length) {
-    svg("text",{x:280,y:81,"text-anchor":"middle"},"Run a task to compare trajectories");
+    svg("text",{x:xAt(25),y:81,"text-anchor":"middle"},
+        width < 320 ? "Run a task to compare" : "Run a task to compare trajectories");
   }
   for (const [i, points] of [...imagined,actual].entries()) {
     if (!points.length) continue;
@@ -125,9 +131,13 @@ function drawChart() {
   }
 }
 
-$("chart").addEventListener("pointermove", event => {
-  const box = $("chart").getBoundingClientRect();
-  const x = (event.clientX - box.left) * 520 / box.width;
+new ResizeObserver(() => {
+  if (chart.clientWidth !== chart.viewBox.baseVal.width) drawChart();
+}).observe(chart);
+
+chart.addEventListener("pointermove", event => {
+  const box = chart.getBoundingClientRect();
+  const x = event.clientX - box.left;
   const near = rows().sort((a,b) => Math.abs(xAt(a[0])-x)-Math.abs(xAt(b[0])-x))[0];
   if (!near) return;
   const [step,first,second,observed] = near;
@@ -135,7 +145,7 @@ $("chart").addEventListener("pointermove", event => {
   $("tip").textContent = `Step ${step} · Plan 1 ${first} · Plan 2 ${second} · Actual ${observed}`;
   $("tip").style.left = Math.max(0, Math.min(x, box.width-$("tip").offsetWidth))+"px";
 });
-$("chart").addEventListener("pointerleave", () => { $("tip").hidden = true; });
+chart.addEventListener("pointerleave", () => { $("tip").hidden = true; });
 
 function controls(next) {
   mode = next;

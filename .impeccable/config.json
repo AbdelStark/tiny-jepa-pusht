@@ -10,7 +10,7 @@
           "web/index.html"
         ],
         "createdAt": "2026-12-28T09:19:47.650Z",
-        "reason": "Engineering review: the scan omits the responsive h1 in web/style.css. The title renders at 26–38px over 16px body text and 17px section headings, confirmed at 390px and 1280px."
+        "reason": "Engineering review: measured h1 at 26–38px, h2 at 21px, h3 at 17px and body at 16px across seven viewport widths from 320 to 1280px in both colour schemes. The scan omits the linked responsive styles."
       }
     ]
   }
