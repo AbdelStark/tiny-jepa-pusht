@@ -44,7 +44,7 @@ entries and `P` contiguous payload bytes. Byte offsets are zero-based.
 | 6 | u16 | bit 0 int4, bit 1 proposal, bit 2 smoke, other bits zero |
 | 8 | u32 | 128 |
 | 12 | u32 | P, payload bytes only |
-| 16 | u8[32] | SHA-256 of `raw[0:16] || raw[48:]` in that order |
+| 16 | u8[32] | SHA-256 of `raw[0:16] + raw[48:]` in that order |
 | 48 | u16[5] | 64, latent d, 2, 5, 5 |
 | 58 | u16[3] | samples, elites, iterations |
 | 64 | u64 | default seed |

@@ -15,7 +15,7 @@ offline, and derive all release tables and demo claims from that decision.
 
 The [baseline](../spec/11-baseline.md#starting-point) contains a plausible
 model file without a registry, measurements or reporting implementation.
-A correct hash on a placeholder is not evidence that the controller works.
+A correctly hashed placeholder can still fail every task.
 The release must survive a reviewer recomputing counts from the raw rows.
 
 ## Goals
@@ -44,7 +44,7 @@ Registry = {schema:1,kind:"model",name:"z96_int8",file:Ref,
 Gate = {schema:1,kind:"gate",model:"z96_int8",tasks:"test",
   max_bytes:182384,min_n:500,min_wilson_low:0.04,require_no_op_win:true,
   protocol:"pusht-rendered-v1",pairs_sha256:Hash,candidate_sha256:Hash}
-Decision = {schema:1,kind:"decision",passed:bool,model_sha256:Hash,
+Decision = {schema:1,kind:"decision",passed:bool,model_sha256:Hash?,
             checks:{id:string,passed:bool,observed:string}[]}
 ```
 

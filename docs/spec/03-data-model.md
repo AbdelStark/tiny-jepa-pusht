@@ -11,7 +11,7 @@ revision. `Id` follows [NAME](02-public-api.md#commands). `Time` is UTC
 RFC 3339 to whole seconds. A `Path` in a record is a portable relative path
 with slash separators and no empty, dot or parent component.
 
-**SCHEMA.** Durable JSON objects and JSONL rows have `schema:1` and a
+**SCHEMA.** Top-level durable JSON records and JSONL rows have `schema:1` and a
 discriminating `kind`. Read UTF-8 without a BOM. Reject duplicate keys,
 wrong types, non-finite numbers, missing fields, unknown versions and
 unrecognised core fields. Allow an optional `extensions:{string:scalar}`
@@ -106,7 +106,7 @@ bytes. Raw work may remain external with sizes, hashes and regeneration steps.
 | `work/labels/shard-NNN.{npz,json}` | [label pairs and receipt](../rfcs/RFC-0002-teacher-labels.md#shard-commit) |
 | `work/runs/NAME/{projection.npz,float.pt,final.pt,metrics.jsonl,manifest.json}` | [training lifecycle](../rfcs/RFC-0003-student-training.md#lifecycle) |
 | `models/NAME.{jepa,json}` | [calibration record](../rfcs/RFC-0004-integer-export.md#scale-record) and [registry](../rfcs/RFC-0011-release-evidence.md#registry) |
-| `results/SET/SYSTEM.json`, `results/SET/tasks.json` | [result and metric schema](../rfcs/RFC-0008-evaluation.md#result-record) |
+| `results/SET/SYSTEM.json`, `results/SET/{tasks,demos}.json` | [result and metric schema](../rfcs/RFC-0008-evaluation.md#result-record) |
 | `models/gate.json` | [promotion policy](../rfcs/RFC-0011-release-evidence.md#promotion) |
 | `web/{tasks,bundle}.json` | [demo identity](../rfcs/RFC-0010-browser-demo.md#bundle) |
 | `fixtures/golden.json` | [golden cases](07-testing-strategy.md#golden-cases) |

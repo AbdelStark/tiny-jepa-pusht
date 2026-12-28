@@ -97,6 +97,8 @@ Persist [TaskSet](../spec/03-data-model.md#input-and-training-types) with
 `name="<set>-seed42"`. Require exact default hashes before promotion.
 A smaller diagnostic sample is a new selection, not necessarily a prefix.
 Reject duplicates, an impossible count or a changed fingerprint.
+Use the [permutation-prefix vectors](../spec/11-baseline.md#protocol-compatibility)
+as regression cases for equal-count, different-task draws.
 
 ## Alternatives Considered
 

@@ -81,6 +81,20 @@ for t in (data.official_episodes(), data.split_episodes("dev", 200),
     print("train overlap", np.isin(data.demo[t.episode], data.train_demos).sum())
 ```
 
+## Protocol compatibility
+
+A [parallel experiment](https://github.com/AbdelStark/tiny-jepa-pusht/commit/05a43d2ebf055803c62d81d9aeaf22801de73266)
+uses a permutation prefix instead of sorted sample indices. At seed 42 this gives
+`b99c1248bb719437b455a581f2e8401abe3e90a5dc4e20793667c82b8f991e9f`
+for 200 dev pairs and
+`04a7a2f97c5ead558afa2e9b5123e17605156bba40b1112e9ee623d08a1c5c58`
+for 500 test pairs. These are negative fixtures for `pusht-rendered-v1`.
+Matching names, counts or source revisions do not establish pairing.
+Do not mix that run's augmented shards, label settings, results or demo
+selection into this baseline. If adopted later, preserve the experiment
+with separate settings and a distinct task protocol. Reuse its report
+code where compatible, enforcing full pair identity before comparison.
+
 ## Control floor
 
 Two independent invocations of the no-op dev command produced the same
@@ -106,7 +120,7 @@ bytes even if the demo is later updated.
 | `fixtures/random.jepa` `5a829366ebffebed6eab01b47fc7a4cc0c8511173eb29f63dae1cb474beac08b` | 24,248 | 117440352 | `6a266c3fa366316777b353c8d5dc45de2d500535c065c5f1aa72a6f2b093d717` |
 | `web/model.jepa` `4984bbdf4b42c5907dd1e89ccfc99d3ebdbf761e24b6cab594e180da06aedf31` | 182,384 | 46053085946 | `cfd3c6fcda440b6786d98b1b35fea0f44acbdbac492dd8aa3ddeca55ed00f830` |
 
-Smoke actions in order, before packing into 100 little-endian bytes:
+The smoke vector packs the following coordinates into 100 little-endian bytes.
 
 ```text
 699 4433 131 -4877 169 3211 -2203 1908 4623 9262

@@ -84,7 +84,7 @@ type PlanView = {actions: Int16Array, env: [number, number][],
 
 The tuple orders samples, elites, iterations and initial deviation. Omitting
 it selects the file. Use `bigint` even for small seeds to preserve high bits.
-Read-only copies survive a later call or linear memory growth. See the [ABI
+Caller-owned copies survive a later call or linear memory growth. See the [ABI
 size table](../rfcs/RFC-0007-runtime-interfaces.md#abi) for exact lengths.
 
 ## Commands

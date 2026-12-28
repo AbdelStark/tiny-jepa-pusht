@@ -45,8 +45,11 @@ Pass their state and goal-state bindings, `goal_offset=25` and `eval_budget=50`.
 exclusive ends `start+26`. Supply `pixels:u8[2,3,224,224]` from the first
 and last stored states before settling, `state:f64[26,7]`,
 `action:f32[26,2]` and `proprio:f64[26,4]` from columns 0,1,5,6.
-Supply per-task reset seed `42` as a constant integer column if needed by
-the pinned adapter. The simulator sets its initial state and does its
+Leave the seed column out of the chunk. The pinned loader stacks it into
+array scalars that the environment rejects. Use a local World subclass with
+`reset(*, seed=None, options=None)` forwarding `[42] * num_envs` as a
+list of built-in Python integers when the dataset passes no seed. Preserve
+explicit seeds. Keep the upstream evaluation loop unchanged. The simulator sets its initial state and does its
 settling step. The policy's first observation is still the rendered stored
 start. Later observations come from the live simulator. Keep the goal fixed.
 The input differs from JPEG replay. Use the name `official` for the
@@ -156,7 +159,7 @@ results. Keep experimental labels outside the canonical result directory.
 
 ## Testing Strategy
 
-- Check replay success, strict 20 px and π/9 boundaries, angular wrap, success on step 50, zero credit for step 51 and an already-close start.
+- Check reset with a list of Python integers, replay success, strict 20 px and π/9 boundaries, angular wrap, success on step 50, zero credit for step 51 and an already-close start.
 - Force one task to terminate early. Compare every remaining plan under shuffled completions, one versus four workers and a singleton subset. Check closure on an exception.
 - Check zero/all successes, 48/50, 28/500, 29/500, eight one-sided discordances (2/256), no discordance and rejected reordered or duplicate tasks. Verify that upstream percentage fields never enter fraction calculations.
 

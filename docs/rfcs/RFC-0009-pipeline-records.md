@@ -34,7 +34,8 @@ can make a good score refer to the wrong experiment.
 
 `main(argv: list[str] | None = None) -> int` parses the
 [command grammar](../spec/02-public-api.md#commands). The module entry
-point exits with that value. Stage functions accept validated settings and
+point exits with that value. A gate returns a decision internally and maps
+its checks to progress events and the common command envelope. Stage functions accept validated settings and
 return output references, never process exits. `resolve_root(cwd:Path) -> Path`
 and `resolve_output(root:Path,relative:str) -> Path` enforce root containment,
 reject output aliases and avoid deriving paths from installation prefixes.
