@@ -6,7 +6,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from jepa_pusht import data, teacher
+from jepa_pusht import data, motion, teacher
 from jepa_pusht.provenance import (
     checked_ref,
     fields,
@@ -32,7 +32,7 @@ def inventory(root: Path) -> dict[str, dict[str, Any]]:
     verify_ref(resolve_output(root, "NOTICE"), notice)
     lock = tomllib.loads(resolve_output(root, "rust/Cargo.lock").read_text())
     dependencies = {"crates/" + p["name"]: p["version"] for p in lock["package"] if "source" in p}
-    expected = set(PRIVATE) | set(PINNED) | PORTS | set(dependencies) | {GRAPH}
+    expected = set(PRIVATE) | set(PINNED) | PORTS | set(dependencies) | {GRAPH, motion.GRAPH}
     items = {}
     require(isinstance(obj["assets"], list), "inventory")
     for item in obj["assets"]:
@@ -63,7 +63,7 @@ def inventory(root: Path) -> dict[str, dict[str, Any]]:
                 "approval",
                 "E_GATE",
             )
-            if name in (*PINNED, GRAPH):
+            if name in (*PINNED, GRAPH, motion.GRAPH):
                 exact(item["revision"], sha256_file(resolve_output(root, name)), "reviewed_bytes")
         items[name] = item
     exact(sorted(items), sorted(expected), "inventory")

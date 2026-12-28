@@ -162,8 +162,7 @@ def help_targets(root):
 def documents(root):
     files = {resolve_output(root, p) for p in REQUIRED}
     files.update((root / "docs").rglob("*.md"))
-    if (root / "models/z96_int8.md").exists():
-        files.add(root / "models/z96_int8.md")
+    files.update((root / "models").glob("*.md"))
     values = {p: p.read_text(encoding="utf-8") for p in sorted(files)}
     anchors = {p: {slug(t) for _, t in headings(s)} for p, s in values.items()}
     for path, prefix, start in (("spec", "", 0), ("rfcs", "RFC-", 1)):
