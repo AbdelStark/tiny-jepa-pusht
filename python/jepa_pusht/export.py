@@ -12,7 +12,11 @@ Actions are requantized to the latent scale before they are concatenated with z.
 
 from __future__ import annotations
 
+import argparse
 import copy
+import os
+from dataclasses import asdict
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -35,9 +39,47 @@ from jepa_pusht.format import (
     serialize,
 )  # fmt: skip
 from jepa_pusht.integer import IntegerModel
-from jepa_pusht.provenance import digest
+from jepa_pusht.pipeline import Stage
+from jepa_pusht.provenance import (
+    Manifest,
+    Ref,
+    byte_ref,
+    describe_host,
+    digest,
+    read_json,
+    ref,
+    reservation,
+    resolve_output,
+    validate_manifest,
+    verify_ref,
+    write_bytes,
+    write_json,
+)
 from jepa_pusht.quant import fixed_multipliers, quantize_weight
-from jepa_pusht.records import HEADROOM
+from jepa_pusht.records import (
+    BUDGET,
+    HEADROOM,
+    MODEL,
+    RECIPE,
+    check_scales,
+    exact,
+    integer,
+    lookup,
+    read_metrics,
+    require,
+    run_settings,
+    work_path,
+)
+from jepa_pusht.registry import (
+    CONFIG,
+    SPLIT,
+    TRAIN_SETTINGS,
+    export_parents,
+    export_settings,
+    label_marker,
+    published,
+    validate_registry,
+)
 from jepa_pusht.spec import (
     ACT_MAX,
     ACTION_BLOCK,
@@ -301,3 +343,133 @@ def latent_scale(file: JepaFile) -> float:
     """Recover one latent LSB up to the rounding of the action requantizer."""
     ratio = float(file["pred.act.mult"][0]) / 2.0 ** int(file["pred.act.shift"][0])
     return 1.0 / (ACTION_ONE * ratio)
+
+
+def _archive(stage: Stage, training: Manifest, label: Manifest) -> None:
+    def keep(run: Manifest, parent: Ref, name: str) -> None:
+        source = work_path(stage.work, parent)
+        if parent["size"] > 8 << 20:
+            fail("E_LIMIT", "evidence")
+        verify_ref(source, parent)
+        write_bytes(published(stage.root, run, name), source.read_bytes(), replace=False)
+
+    for run in (label, training):
+        keep(run, run["settings"], "settings.json")
+        write_json(published(stage.root, run, "manifest.json"), run, replace=False)
+    keep(label, lookup(label["inputs"], SPLIT), "split.json")
+    for item in label["outputs"]:
+        keep(label, item, Path(item["path"]).name)
+    keep(training, lookup(training["outputs"], f"work/runs/{MODEL}/metrics.jsonl"), "metrics.jsonl")
+    stage.publish_receipt()
+
+
+def run_stage(args: argparse.Namespace, stage: Stage) -> list[Ref]:
+    from jepa_pusht.cli import configure_cpu
+    from jepa_pusht.data import ExpertData
+    from jepa_pusht.student import load_checkpoint
+    from jepa_pusht.train import LabelSet, TrainConfig, scaler
+
+    name = args.name
+    base = f"work/runs/{name}/"
+    work = stage.work
+    directory = resolve_output(work, base[5:-1])
+    marker = directory / "manifest.json"
+    training = validate_manifest(read_json(marker))
+    settings = run_settings(directory / "settings.json", training)
+    config = TrainConfig.from_dict(settings["config"])
+    if training["stage"] != "train" or config.name != name or config.target != "teacher":
+        fail("E_CHECKPOINT", "target")
+    count = integer(settings["shards"], "shards", 1, 66)
+    config_refs = [r for r in training["inputs"] if r["path"].endswith(".toml")]
+    require(len(config_refs) == 1, "config")
+    recipe = config_refs[0]
+    recipe_path = (
+        work_path(work, recipe)
+        if recipe["path"].startswith("work/")
+        else resolve_output(stage.root, recipe["path"])
+    )
+    verify_ref(recipe_path, recipe)
+    exact(TrainConfig.load(recipe_path).to_dict(), config.to_dict(), "config")
+    for output in training["outputs"]:
+        verify_ref(work_path(work, output), output)
+    recorded = read_metrics(directory / "metrics.jsonl", training, settings)
+    checkpoint = lookup(training["outputs"], base + "final.pt")
+    projection = lookup(training["outputs"], base + "projection.npz")
+    parent = label_marker(training)
+    verify_ref(work_path(work, parent), parent)
+    label = validate_manifest(read_json(work_path(work, parent)))
+    archives = [lookup(training["inputs"], f"work/labels/shard-{i:03d}.npz") for i in range(count)]
+    for item in archives + label["outputs"][:count]:
+        require(item in training["inputs"], "label", "E_INTEGRITY")
+        verify_ref(work_path(work, item), item)
+    cem = CemConfig(*args.cem)
+    canonical = (
+        config.to_dict() == RECIPE
+        and count == 36
+        and asdict(cem) == BUDGET
+        and recipe["path"] == CONFIG
+    )
+    if canonical:
+        exact(settings, TRAIN_SETTINGS, "settings")
+        if training["dirty"] or label["dirty"]:
+            fail("E_INTEGRITY", "producer")
+    data = ExpertData(resolve_output(work, "expert"))
+    split = data.verify_records(work)[0]
+    exact(split, lookup(training["inputs"], SPLIT), "split")
+    labels = LabelSet(data, resolve_output(work, "labels"), min(2, count))
+    exact(scaler(labels), settings["scaler"], "scaler")
+    exact(labels.archives, archives[:2], "calibration")
+    if canonical:
+        exact(len(labels.train_starts), 9884, "windows")
+    threads = min(os.cpu_count() or 1, 12)
+    configure_cpu(threads)
+    inputs = export_parents(training, ref(marker, base + "manifest.json"), recipe, archives)
+    export = stage.begin(
+        export_settings(name, config.bits, asdict(cem), canonical),
+        inputs,
+        describe_host("f32", threads, 1),
+    )
+    if canonical and export["dirty"]:
+        fail("E_INTEGRITY", "producer")
+    student, state = load_checkpoint(directory / "final.pt", run=training)
+    if state["bits"] != config.bits or student.config != config.student:
+        fail("E_CHECKPOINT", "architecture")
+    dest = stage.root if canonical else work
+    folder = "models" if canonical else "diagnostics/models"
+    prefix = "" if canonical else "work/"
+    path = resolve_output(dest, f"{folder}/{name}.jepa")
+    registry = path.with_suffix(".json")
+    with reservation(path.with_suffix(".export")):
+        file, scales = export_measured(student, labels, config.bits, cem, smoke=not canonical)
+        check_scales(scales, file, labels.archives, canonical=canonical)
+        graph = byte_ref(file.raw, f"{prefix}{folder}/{name}.jepa")
+        stage.commit([graph])
+        record = {
+            "schema": 1,
+            "kind": "model",
+            "name": name,
+            "file": graph,
+            "bytes": file.byte_accounting(),
+            "bits": config.bits,
+            "student": student.config.to_dict(),
+            "cem": asdict(cem),
+            "scaler": "train",
+            "config": recipe,
+            "projection": projection,
+            "checkpoint": checkpoint,
+            "labels": archives,
+            "scales": scales,
+            "training": training,
+            "export": export,
+            "dev": recorded,
+        }
+        if registry.exists():
+            exact(read_json(registry), record, "existing_model")
+            verify_ref(path, graph)
+        if canonical:
+            _archive(stage, training, label)
+            validate_registry(stage.root, record, file)
+        write_bytes(path, file.raw, replace=False)
+        verify_ref(path, graph)
+        receipt = write_json(registry, record, name=f"{prefix}{folder}/{name}.json", replace=False)
+    return [graph, receipt]

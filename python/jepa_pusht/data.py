@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 
@@ -66,7 +66,7 @@ class Episodes:
         return len(self.episode)
 
     def pairs(self) -> list[list[int]]:
-        return np.column_stack((self.episode, self.start)).tolist()
+        return cast(list[list[int]], np.column_stack((self.episode, self.start)).tolist())
 
     def validate(self, data: ExpertData) -> None:
         if (
@@ -133,7 +133,7 @@ class ExpertData:
             fail("E_DATA", "split")
         return np.flatnonzero(np.isin(self.demo, getattr(self, split + "_demos")))
 
-    def split_record(self) -> dict:
+    def split_record(self) -> dict[str, Any]:
         groups = {s: getattr(self, s + "_demos").tolist() for s in ("train", "dev", "test")}
         if (
             not all(groups.values())
@@ -181,6 +181,7 @@ class ExpertData:
 
     def _sample(self, split: str, n: int, seed: int) -> Episodes:
         episode, step = self._valid_rows()
+        rows: int | np.ndarray
         if split == "official":
             rows = len(episode) - 1
             count = rows
@@ -207,7 +208,9 @@ class ExpertData:
             fail("E_DATA", "split")
         return self._sample(split, n, seed)
 
-    def selection(self, group: str, n: int | None = None) -> tuple[Episodes, dict, dict]:
+    def selection(
+        self, group: str, n: int | None = None
+    ) -> tuple[Episodes, dict[str, Any], dict[str, Any]]:
         expected = TASK_COUNTS[group]
         tasks = self._sample(group, expected if n is None else n, 42)
         pairs = tasks.pairs()

@@ -93,6 +93,12 @@ class Stage:
         self.run = manifest(self.name, settings, inputs, host, root=self.root)
         self.readonly = readonly
         if not readonly:
+            previous = self.path / "manifest.json"
+            if previous.exists():
+                existing = validate_manifest(read_json(previous))
+                if existing["run_id"] != self.run_id:
+                    fail("E_BUSY", "run")
+                self.run["created"] = existing["created"]
             write_bytes(resolve_output(self.work, settings["path"][5:]), raw, replace=False)
             write_json(self.path / "settings.json", self.settings, replace=False)
         self.emit("start")
@@ -154,6 +160,16 @@ class Stage:
             resolve_output(self.root, f"results/runs/{self.run_id}/settings.json"),
             self.settings,
             name=f"results/runs/{self.run_id}/settings.json",
+            replace=False,
+        )
+
+    def publish_receipt(self) -> None:
+        if not self.run or self.run["dirty"] or self.readonly:
+            fail("E_INTEGRITY", "producer")
+        self.publish_settings()
+        write_json(
+            resolve_output(self.root, f"results/runs/{self.run_id}/manifest.json"),
+            self.run,
             replace=False,
         )
 
