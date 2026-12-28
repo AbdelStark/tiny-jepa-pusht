@@ -1,103 +1,68 @@
-# Byte-scale JEPA Push-T world model
+# Tiny JEPA for Push-T
 
-[Canonical v1 specification](SPEC.md) · [Verified baseline and replay commands](docs/spec/11-baseline.md#environment)
+How small can a visual world model be and still plan a push? This project
+distils a 192-dimensional teacher into a 96-dimensional integer student.
+The controller sees a start image and a goal image. It samples 25-action
+plans, predicts their latent trajectories, and selects a plan by distance
+to the encoded goal. The browser displays predictions beside a local
+physics rollout. A separate simulator scores the controller.
 
-The original project description below predates the v2 pipeline. Use the linked baseline for current setup and the specification for release requirements.
+[Specification](SPEC.md) · [Architecture](docs/ARCHITECTURE.md) · [Reproduction](docs/REPRODUCE.md) · [Work tracker](docs/roadmap/IMPLEMENTATION.md) · [Verification](docs/roadmap/VALIDATION.md)
 
-A compact Joint-Embedding Predictive Architecture (JEPA) student for Push-T, exported to a self-describing `.jepa` file and planned with a **bit-exact integer Cross-Entropy Method (CEM)** in native Rust and in the browser through WebAssembly.
+## Local replay
 
-The teacher is the public LeWorldModel checkpoint [`quentinll/lewm-pusht`](https://huggingface.co/quentinll/lewm-pusht) (`weights.pt`, **72,290,721 bytes**). Distillation, quantization-aware training, and the official 50-step Push-T evaluation are implemented here. **Measured distilled success rates are not reported until that GPU run finishes.**
+Use the pinned toolchain in `rust-toolchain.toml`, Python 3.12.16 with
+`uv` 0.14.0, Node 22 and a C11 compiler. Run from the repository root.
 
-## Published baselines
-
-These numbers come from `stable-worldmodel` `docs/baselines.md` and the LeWM paper. They are published reference scores under a fixed 50-step budget, not measurements from this repository.
-
-| Model | Push-T success | Deployed size | Status |
-| --- | ---: | ---: | --- |
-| LeWM (`quentinll/lewm-pusht`) | 96% | 72.3 MB | published baseline |
-| PLDM | 78% | — | published baseline |
-| DINO-WM | 74% | — | published baseline |
-| Distilled student, latent 16, int8 | `[pending GPU run]` | `[pending GPU run]` | not measured |
-| Distilled student, latent 32, int8 | `[pending GPU run]` | `[pending GPU run]` | not measured |
-| Distilled student, latent 64, int8 | `[pending GPU run]` | `[pending GPU run]` | not measured |
-| Distilled student, latent 32, int4 | `[pending GPU run]` | `[pending GPU run]` | not measured |
-
-Independent reproductions of the released LeWM checkpoint have reported lower Push-T scores than the paper table. This repo treats 96% as the published figure and leaves a measured teacher rerun to the GPU runbook.
-
-## What ships today
-
-- Python training, distillation, QAT, export, Wilson/bootstrap metrics, and a Pareto runner
-- Integer encoder, residual dynamics predictor, optional proposal net, and deterministic CEM
-- Native Rust planner and the same planner compiled to `wasm32-unknown-unknown`
-- Browser split-screen demo with a clearly labeled **untuned smoke** `.jepa` fixture
-- Bit-exact parity check: Python integer reference = native Rust = WASM, same action bytes and SHA-256 plan hash
-
-The smoke fixture exists so the demo and parity tests run before any GPU job. It is not a trained controller.
-
-## Architecture
-
-```
-pixels 64x64x3
-    │
-    ▼
-tiny conv encoder ──► latent z  (16 / 32 / 64)
-    │                      │
-    │                      ▼
-    │              residual MLP predictor  z' = z + f(z, action block)
-    │                      │
-    └──── goal encoder ────┤
-                           ▼
-                 integer CEM  (fixed seed, elite tie-break by index)
-                           │
-                           ▼
-                 action plan + SHA-256 hash
+```sh
+make setup native
+npm ci
+npx playwright install chromium
+make check
+make wasm
+make parity e2e
+make serve
 ```
 
-Teacher training uses a ViT-Tiny encoder and a 6-layer transformer predictor with 192-D latents. The student replaces that stack with a convolutional encoder and a compact predictor so the deployed artifact can be quantized and executed without floating-point arithmetic.
+Open [the local page](http://localhost:8080/). The demo runs in the browser.
+Stop the server with Ctrl+C. The offline checks after provisioning require
+no expert dataset or teacher. The [minimal Python example](docs/spec/02-public-api.md#minimal-replay)
+checks the smoke model on a black observation and white goal against a fixed
+plan hash and cost. Changing the goal in the page creates a custom diagnostic.
 
-## Quickstart
+## Measurements
 
-```bash
-# Python integer reference and unit tests
-cd python
-uv sync --extra dev --extra train
-uv run pytest
+<!-- measurements:start -->
 
-# Smoke fixture used by the demo and parity tests
-uv run python scripts/export_smoke.py
+This source checkout contains no complete research scorecard. The bundled
+development model and the synthetic test fixtures have no release status.
+Run `make evidence` to inspect present research records. `make gate` requires
+a frozen model and all six real result records.
 
-# Rust tests, native planner, WASM build
-cd ../rust
-cargo test
-cargo build --release
-rustup target add wasm32-unknown-unknown
-cargo build --release --target wasm32-unknown-unknown
-cp target/wasm32-unknown-unknown/release/jepa_pusht.wasm ../web/jepa_pusht.wasm
+<!-- measurements:end -->
 
-# Python vs Rust vs WASM bit-exact check
-cd ..
-python3 python/scripts/parity_check.py
+## Research workflow
 
-# Browser demo
-python3 -m http.server 8080 --directory web
-```
+Only `make data` fetches the pinned research inputs. The full run includes
+36 teacher-label shards, 16,000 float updates, 1,500 quantization-aware
+updates, calibration, closed-loop evaluation and a predeclared test gate.
+Use the [runbook](docs/REPRODUCE.md) for clean checkouts and freeze order.
+Keep private inputs, labels and training checkpoints under `work/`.
 
-One-shot local verification: `bash scripts/build.sh`.
+The [file format](docs/FORMAT.md) counts the header, directory, weights,
+biases and requantization parameters. The runtime, task data and page are
+separate. Bit equality starts at identical RGB bytes, file bytes, planner
+settings and seed. It excludes training, renderer differences and contacts.
 
-## Repository layout
+## Source and terms
 
-```
-python/     training, distillation, QAT, export, integer reference, eval
-rust/       bit-exact integer planner, native CLI, WASM FFI
-web/        split-screen Push-T demo
-docs/       fixed-point math, byte format, GPU runbook
-fixtures/   smoke .jepa weights
-```
+- `python/jepa_pusht/` contains data preparation, learning, integer reference, evaluation and evidence readers.
+- `rust/` builds the planner, native command, simulator and browser module.
+- `fixtures/` and `tests/` hold replay inputs and cross-runtime checks.
+- `web/` contains the static application and local worker.
 
-## Honest accounting
+Project code uses the [MIT license](LICENSE). Upstream artifacts have their
+own terms. See the [distribution policy](docs/spec/06-security.md#distribution)
+before sharing any derived model, task data or simulator bundle.
 
-`deployed_bytes` is the full `.jepa` file: header, planner metadata, tensor directory, packed weights, and requantization parameters. The WASM runtime is reported separately and is not folded into the model-size claim.
-
-## Next GPU step
-
-The [CPU reproduction guide](docs/REPRODUCE.md) supersedes the earlier GPU runbook. Consult the [release sequence](docs/rfcs/RFC-0011-release-evidence.md#measurement-order) before promoting any model.
+[Contributing](CONTRIBUTING.md) · [Conduct](CODE_OF_CONDUCT.md) · [Private reporting](SECURITY.md) · [Citation](CITATION.cff) · [Changes](CHANGELOG.md) · [Notices](NOTICE)

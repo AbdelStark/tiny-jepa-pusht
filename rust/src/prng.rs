@@ -38,3 +38,19 @@ impl XorShift64Star {
         round_div(std * (total - 6 * 65535), 65536)
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn three_draws_per_coordinate() {
+        let mut r = XorShift64Star::new(1);
+        assert_eq!(
+            [r.next_u64(), r.next_u64(), r.next_u64()],
+            [0x47e4ce4b896cdd1d, 0xabcfa6a8e079651d, 0xb9d10d8feb731f57]
+        );
+        let mut n = XorShift64Star::new(1);
+        assert_eq!(n.gaussian(8192), 7391);
+        assert_eq!(r.state, n.state);
+        assert_eq!([n.gaussian(8192), n.gaussian(8192)], [-10227, 9587]);
+    }
+}

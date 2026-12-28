@@ -47,10 +47,14 @@ and [browser test lock](../../package-lock.json). The constraints below
 specify the direct dependencies. Transitives, marker-specific versions,
 sources and integrity hashes are fixed by the three locks. Refresh locks
 only in a reviewed change with dependency, licence and parity diffs.
+Verify producer locks against the original commits. During lockstep release
+preparation allow only the local package version line in the two package
+locks to move from the producer version to the current source version.
+This keeps the measured dependency bytes fixed across a release bump.
 
 | Constraint for v1 | Why |
 | --- | --- |
-| Python `>=3.11,<3.14`, reference `3.12.16`, `uv==0.14.0`, `setuptools>=77` | built-in TOML, tested wheel range, frozen dependency resolution and licence metadata. Verify 3.11 and 3.13 separately before advertising. |
+| Python `>=3.11,<3.14`, reference `3.12.16`, `uv==0.14.0`, `setuptools==84.2.1` | built-in TOML, tested wheel range, frozen dependency resolution and isolated licence metadata generation. Verify 3.11 and 3.13 separately before advertising. |
 | `numpy>=1.26` | PCG64 sampling, numeric arrays, symmetric eigensolver and vector reference. Pin the resolved build for measurement. |
 | `torch>=2.4`, `torchvision>=0.19` | paired CPU builds selected together in the lock for training and teacher imports |
 | `transformers>=4.50,<5` | strict vision transformer state keys at locked 4.57.6 |
@@ -58,6 +62,7 @@ only in a reviewed change with dependency, licence and parity diffs.
 | `opencv-python-headless>=4.9`, `pygame>=2.6,<2.7`, `pymunk>=7,<8` | area resize, raster renderer and matching contact physics |
 | `imageio==2.37.2`, `shapely==2.1.2` | required visual-wrapper and geometry imports missing from the starting lock. [Isolated check](11-baseline.md#environment) confirms the pair. |
 | `matplotlib>=3.9` | offline report figure with a noninteractive backend |
+| `pyyaml==6.0.5` in the locked environment | Read citation and workflow metadata during offline verification without executing document tags. |
 | `pytest>=8`, `ruff>=0.12`, `mypy>=1.14,<2` | test discovery, existing lint rules and strict checks on supported public modules |
 | Rust toolchain `1.99.1`, edition 2021, `sha2>=0.10,<0.11` without defaults | locked builds, slice chunk API, native and `wasm32-unknown-unknown` target, digest implementation shared by targets |
 | Node `22.x` for CI, npm `10.x` with lock format 3, `playwright==1.63.0` and its matching Chromium build | native ES modules, BigInt, consistent browser tests. The page has no third-party JS dependency. |

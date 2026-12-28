@@ -303,7 +303,7 @@ pub fn success(state: &[f64; 7], goal: &[f64; 7]) -> bool {
         .map(|i| (state[i] - goal[i]).powi(2))
         .sum::<f64>()
         .sqrt();
-    let turn = (state[4] - goal[4]).abs();
+    let turn = (state[4] - goal[4]).abs().rem_euclid(std::f64::consts::TAU);
     pos < 20.0 && turn.min(std::f64::consts::TAU - turn) < std::f64::consts::PI / 9.0
 }
 
@@ -481,6 +481,49 @@ mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn reset_replaces_contacts_and_preserves_rotated_origin() {
+        let mut sim = Sim::new();
+        sim.set_state(&START);
+        for _ in 0..15 {
+            sim.step([0.25, 0.4]);
+        }
+        let pose = [
+            100.0,
+            100.0,
+            250.0,
+            260.0,
+            std::f64::consts::FRAC_PI_2,
+            10.0,
+            5.0,
+        ];
+        let mut fresh = Sim::new();
+        fresh.set_state(&pose);
+        sim.set_state(&pose);
+        assert_eq!(sim.state(), fresh.state());
+        assert_eq!(sim.state()[2..5], pose[2..5]);
+        assert!((sim.block.0 - 205.0).abs() < 1e-10);
+        assert!((sim.state()[0] - 100.1).abs() < 1e-10);
+        for _ in 0..20 {
+            sim.step([0.3, 0.3]);
+            fresh.step([0.3, 0.3]);
+            assert_eq!(sim.state(), fresh.state());
+        }
+    }
+
+    #[test]
+    fn exact_tolerances_are_excluded() {
+        let state = [0.0; 7];
+        let mut goal = [12.0, 16.0, 0.0, 0.0, 0.0, 1.0, -10.0];
+        assert!(!success(&state, &goal));
+        goal[0] = 11.99;
+        assert!(success(&state, &goal));
+        goal[4] = std::f64::consts::PI / 9.0;
+        assert!(!success(&state, &goal));
+        goal[4] = 3.0 * std::f64::consts::TAU + 0.5;
+        assert!(!success(&state, &goal));
     }
 
     #[test]

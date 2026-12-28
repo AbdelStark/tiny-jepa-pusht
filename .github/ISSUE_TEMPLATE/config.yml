@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/AbdelStark/tiny-jepa-pusht/security/advisories/new
+    about: Keep exploit details, private data and credentials out of public issues.

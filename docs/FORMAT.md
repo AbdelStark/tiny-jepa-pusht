@@ -1,59 +1,88 @@
-# The `.jepa` v2 format
+# Reading a .jepa v2 controller
 
-One file holds everything the planner needs: architecture, weights, requantization constants,
-action statistics and the default planning budget. All values are little-endian. The file has no
-floating-point fields.
+A file contains a 128-byte header, one 64-byte entry per tensor and a dense
+little-endian payload. The [wire layout](rfcs/RFC-0005-jepa-v2.md#wire-layout)
+and [tensor inventory](rfcs/RFC-0005-jepa-v2.md#tensor-inventory) define
+every field. No floating-point field or external graph description is needed
+for inference.
 
-```
-0        128                 128 + 64·n                        end
-| header | n directory entries | tensor payload, back to back  |
-```
+## Three different digests
 
-## Header, 128 bytes
+| Object | SHA-256 input | Use |
+| --- | --- | --- |
+| Internal integrity field at byte 16 | bytes 0 through 15 followed by byte 48 through the end | Detect changes without hashing the checksum into itself |
+| Registry or bundle file reference | every byte, including the 32-byte integrity field | Compare frozen, evaluated, timed and staged models |
+| Plan | 50 signed 16-bit coordinates in little-endian order | Compare actions from identical inputs |
 
-| Offset | Type | Field |
-| ---: | --- | --- |
-| 0 | 4 bytes | magic `JEPA` |
-| 4 | u16 | version, 2 |
-| 6 | u16 | flags: 1 = int4 weights, 2 = proposal network, 4 = random-weight test fixture |
-| 8 | u32 | header size, 128 |
-| 12 | u32 | payload size in bytes |
-| 16 | 32 bytes | SHA-256 of bytes 0–15 followed by bytes 48–end |
-| 48 | u16 × 5 | image size, latent dimension, action dimension, action block, horizon |
-| 58 | u16 × 3 | CEM samples, elites, iterations |
-| 64 | u64 | default CEM seed |
-| 72 | u16 | tensor count *n* |
-| 74 | u16 × 2 | initial and minimum CEM standard deviation (1/8192 of a dataset std) |
-| 80 | i32 × 2 | action mean, Q16.16, environment units |
-| 88 | i32 × 2 | action standard deviation, Q16.16 |
-| 96 | 32 bytes | reserved, zero |
+Check the bounded file and dimensions before allocation. Both readers reject
+unknown flag bits, nonzero reserved bytes, slack, gaps, overlapping ranges,
+invalid names, incompatible shapes and forbidden numeric values, including
+a nonzero final unused nibble. A valid checksum provides no authorization.
+The canonical smoke fixture is 24,248 bytes. A cleared smoke bit alone
+cannot identify a trained model.
 
-## Directory entry, 64 bytes
+## Controller layout
 
-| Offset | Type | Field |
-| ---: | --- | --- |
-| 0 | 24 bytes | NUL-terminated name |
-| 24 | u8 | rank |
-| 25 | u8 | dtype: 0 = i8, 1 = i4, 2 = i32 |
-| 26 | u16 × 4 | shape, padded with ones |
-| 34 | u32 × 2 | payload offset, byte length |
-| 42 | 22 bytes | reserved, zero |
+Four stride-two convolutions feed a flattened 4 × 4 map. Each linear or
+convolution layer stores weights, biases, per-output-channel multipliers
+and a shift. Signed i4 weights pack the first value in the low nibble.
+`pred.act` has only a multiplier and shift. The input action grid uses
+1/8192 standard deviations. Q16 means and positive deviations convert the
+chosen action sequence to environment coordinates.
 
-i4 tensors are flattened and packed two per byte, low nibble first.
+For the 96-dimensional i8 proposal graph the total is **182,384 bytes**.
+The header occupies 128 bytes, 42 directory entries use 2,688 bytes, weights
+use 172,976 bytes, biases use 3,272 bytes and requantization uses 3,320
+bytes. Compression, training checkpoint size and runtime bytes are separate
+quantities. Changing the stored CEM budget changes full-file identity.
 
-## Tensors
+## Evidence beside the file
 
-Layer `L` has `L.w` (weights, output channel first), `L.b` (i32 bias in accumulator units),
-`L.mult` (one 24-bit multiplier per output channel) and `L.shift` (one shift).
+The [registry schema](rfcs/RFC-0011-release-evidence.md#registry) binds
+`models/z96_int8.jepa` to its file and byte records, train-only scaler,
+student shape, solver, recipe, projection, checkpoint, 36 archives, scale
+record, development validation and clean training and export manifests.
+The [scale record](rfcs/RFC-0004-integer-export.md#scale-record) includes
+the calibration window identity and per-layer ranges and clipping counts.
 
-| Layers | Role |
-| --- | --- |
-| `enc.conv0` … `enc.conv3`, `enc.fc` | image encoder |
-| `pred.act` (`mult`, `shift` only) | rescales actions to the latent scale |
-| `pred.fc0` … `pred.fc2` | residual latent predictor |
-| `prop.fc0`, `prop.fc1` | proposal network, present when flag 2 is set |
+Keep the registry, settings, split, small receipts, metrics, tasks and
+ordered results available offline. The weights of the teacher, raw data,
+full labels, projection and training checkpoints stay in private storage
+with recorded sizes, digests and regeneration instructions. `make evidence`
+verifies the committed chain. `make gate` additionally requires the frozen
+policy and all six measurements. See [measurement order](REPRODUCE.md#measurement-order).
 
-## Validation
+## Validation and conversion
 
-Both parsers reject a file on a wrong magic, version, length, digest or tensor size. The Rust
-loader also checks every shape against the architecture before running anything.
+Read at most 2 MiB plus a sentinel. Validate the envelope, checked total
+length and internal digest, then the solver, dimensions and scaler endpoints.
+Inspect every directory field and the exact nonoverlapping payload partition
+before decoding. Bound the latent to 192, each convolution width to 128,
+predictor width to 512, proposal width to 256 and fan-in to 65,536. Reject
+signed weight codes outside [−7,7] or [−127,127]. A reader can accept a
+valid directory permutation. Writers always emit encoder, predictor,
+optional proposal and finally the two `pred.act` fields. Each ordinary
+layer orders `w`, `b`, `mult` and `shift`.
+
+For positive scale ratios use one common shift in 0 through 62 and
+nonzero multipliers below 2²⁴. If nearest-even rounding reaches 2²⁴,
+decrease the shift once and recompute. Biases and each dequantized action
+endpoint must fit signed i32. Test both ±32767 endpoints using widened
+arithmetic. A standard deviation rounding to zero is invalid. The exporter
+raises `E_NUMERIC` before narrowing invalid constants. `make parity` runs
+[negative files](../fixtures/rejections.json) on all three hosts. Expect
+`E_LIMIT` for oversize, `E_INTEGRITY` for digest mismatch and `E_FORMAT`
+for malformed structure and semantics, including re-digested inputs.
+
+## Native calls
+
+The [C header](../rust/include/jepa_pusht.h) and [ownership rules](rfcs/RFC-0007-runtime-interfaces.md#abi)
+are part of the distribution. Supply live aligned non-overlapping outputs,
+two 12,288-byte images and an owned handle from `jepa_open`. Retrieve the
+latent width d through `jepa_info`. For `jepa_plan` reserve 50 signed
+16-bit actions, 50 signed 32-bit Q16 values, `6d` and `d` signed 16-bit
+latent coordinates, 64 hash bytes and one signed 64-bit cost. A four-zero
+budget selects header settings. Check the return code before reading outputs.
+Retrieve `jepa_last_error` on the same thread. Close exactly once after
+outstanding calls finish. Free each module allocation with its original
+length. Run `make abi` to compile and exercise the distributed interface.

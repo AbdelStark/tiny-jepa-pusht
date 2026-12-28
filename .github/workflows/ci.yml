@@ -1,59 +1,108 @@
 name: CI
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
+env:
+  HF_HUB_OFFLINE: '1'
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+
 jobs:
   python:
-    runs-on: ubuntu-latest
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12.16', '3.13']
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: '0.14.0'
           enable-cache: true
           cache-dependency-glob: python/uv.lock
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: rust
-      - run: cd python && uv sync --frozen
-      - run: cd python && uv run --frozen ruff check . && uv run --frozen ruff format --check .
+      - run: make setup native
       - run: make test-python
-      - name: Release gate
-        run: make gate
-      - name: README matches results/
-        run: cd python && uv run --frozen jepa-pusht report --check
+        env:
+          UV_OFFLINE: '1'
+          CARGO_NET_OFFLINE: 'true'
+      - name: Validate source, public types, real evidence and installed packages
+        if: matrix.python == '3.12.16'
+        env:
+          UV_OFFLINE: '1'
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          make lint types package
+          git diff --exit-code
 
   rust:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: rust
-      - run: cd rust && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
-      - run: make test-rust
+      - run: cd rust && cargo fetch --locked
+      - name: Check native tests, C ABI and crate build
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          make test-rust abi
+          cd rust
+          cargo fmt --check
+          cargo clippy --release --locked --all-targets -- -D warnings
+          cargo package --locked
 
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          node-version: 22
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
           cache: npm
-      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: '0.14.0'
+          enable-cache: true
+          cache-dependency-glob: python/uv.lock
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: rust
-      - name: Committed runtime reproduces the golden plans
-        run: make parity
-      - name: A fresh build does too
-        run: rustup target add wasm32-unknown-unknown && make wasm parity
       - run: npm ci && npx playwright install --with-deps chromium
-      - run: make e2e
+      - run: make setup native
+      - name: Compare committed and rebuilt runtimes before serving the page
+        env:
+          UV_OFFLINE: '1'
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          make parity evidence
+          make wasm
+          make parity e2e
+          git diff --exit-code -- web/

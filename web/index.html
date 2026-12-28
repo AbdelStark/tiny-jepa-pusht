@@ -3,77 +3,79 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Tiny JEPA: a Push-T world model in your browser</title>
-    <meta name="description" content="A quantized JEPA world model plans Push-T from pixels, in integer arithmetic, on your device." />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>Push-T planner · Tiny JEPA</title>
+    <meta name="description" content="Compare a Push-T controller’s predicted trajectory with a local simulation." />
     <link rel="stylesheet" href="style.css" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   </head>
   <body>
     <header>
-      <h1>A Push-T world model in <span id="bytes">…</span></h1>
-      <p>
-        An 18-million-parameter JEPA, distilled into a small integer network that plans on your
-        device. It sees only two 64×64 images: the current frame and the goal.
-      </p>
+      <div>
+        <h1>Push-T planner</h1>
+        <p>Can a model steer a T into place from two 64 × 64 images? Run a task to compare its predictions with the simulator.</p>
+      </div>
+      <div class="identity"><strong id="bytes">Checking model</strong><span id="model-status">Local simulation</span></div>
     </header>
 
     <main>
       <section aria-labelledby="world-title">
-        <h2 id="world-title">Simulator</h2>
-        <canvas id="world" width="1024" height="1024" aria-label="Push-T arena. Drag the outlined T to move the goal."></canvas>
-        <p id="status" role="status">Loading the model…</p>
+        <div class="section-title"><h2 id="world-title">Simulator</h2><span id="task">Loading tasks</span></div>
+        <canvas id="world" width="1024" height="1024" tabindex="-1" role="application" aria-label="Push-T arena" aria-describedby="instructions" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown">Focus the arena to move the goal with the arrow keys.</canvas>
+        <p id="status" role="status" aria-atomic="true">Verifying local files…</p>
         <div class="controls">
           <button id="run" class="primary" disabled>Run</button>
           <button id="next" disabled>Next task</button>
-          <button id="bench" disabled>Benchmark all tasks</button>
+          <button id="bench" disabled>Benchmark</button>
+          <button id="retry" hidden>Retry</button>
         </div>
         <ul class="legend">
           <li><i class="swatch block"></i>Block</li>
-          <li><i class="swatch goal"></i>Goal pose, drag to move</li>
+          <li><i class="swatch goal"></i>Goal</li>
           <li><i class="swatch agent"></i>Pusher</li>
-          <li><i class="swatch path"></i>Planned pusher path</li>
+          <li><i class="swatch path"></i>Planned path</li>
         </ul>
+        <p id="instructions" class="note">Drag the dashed goal, or focus the arena and use arrow keys to move it 5 px. Hold Shift for 20 px.</p>
       </section>
 
       <section aria-labelledby="mind-title">
-        <h2 id="mind-title">What the model sees and expects</h2>
+        <h2 id="mind-title">Inside the plan</h2>
         <div class="views">
-          <figure><canvas id="obs" width="64" height="64"></canvas><figcaption>Observation</figcaption></figure>
-          <figure><canvas id="goal" width="64" height="64"></canvas><figcaption>Goal image</figcaption></figure>
+          <figure><canvas id="obs" width="64" height="64" aria-label="Observation sent to the model"></canvas><figcaption>Observation</figcaption></figure>
+          <figure><canvas id="goal" width="64" height="64" aria-label="Target sent to the model"></canvas><figcaption>Goal image</figcaption></figure>
           <dl>
-            <div><dt>Plan time</dt><dd id="ms">–</dd></div>
-            <div><dt>Futures imagined</dt><dd id="futures">–</dd></div>
+            <div><dt>Plan time</dt><dd id="ms">—</dd></div>
+            <div><dt>Candidates per plan</dt><dd id="futures">—</dd></div>
             <div><dt>Environment steps</dt><dd id="steps">0 / 50</dd></div>
           </dl>
         </div>
-        <p class="note">The pale green T is painted on the simulator's floor. It is not the goal.</p>
-        <h3>Latent distance to goal, by environment step</h3>
+        <p class="note">The pale green T in these images is a fixed floor marking.</p>
+        <h3>Latent distance to goal</h3>
+        <p class="note" id="units"></p>
         <div class="chart">
-          <svg id="chart" viewBox="0 0 520 220" role="img" aria-label="Latent distance to goal over environment steps"></svg>
+          <svg id="chart" viewBox="0 0 520 220" role="img" aria-label="Predicted and observed distance by environment step. The table gives exact display values."></svg>
           <div id="tip" hidden></div>
         </div>
         <ul class="legend">
-          <li><i class="line imagined"></i>Imagined by the predictor</li>
-          <li><i class="line actual"></i>Encoded from the real frame</li>
+          <li><i class="line imagined"></i>Predicted</li>
+          <li><i class="line actual"></i>Observed</li>
+          <li>Steps 0–50</li>
         </ul>
         <details>
-          <summary>Values as a table</summary>
-          <table id="table"><thead><tr><th>Step</th><th>Imagined</th><th>Actual</th></tr></thead><tbody></tbody></table>
+          <summary>View distance values</summary>
+          <table id="table">
+            <caption>Distance at each five-step boundary. A dash means unavailable.</caption>
+            <thead><tr><th scope="col">Step</th><th scope="col">Plan 1</th><th scope="col">Plan 2</th><th scope="col">Actual</th></tr></thead>
+            <tbody></tbody>
+          </table>
         </details>
-        <p class="hash">Plan SHA-256 <code id="hash">–</code></p>
-        <p class="note">
-          The planner is integer-only, so this hash is the same in this browser, in native Rust and in
-          the Python reference for the same images and seed.
-        </p>
+        <p class="hash">Plan SHA-256 <code id="hash">—</code></p>
+        <p class="note">The digest covers 25 two-axis actions. Identical images, seed, settings and model bytes give the same integer plan.</p>
       </section>
     </main>
 
     <footer>
-      <p>
-        Tasks come from replays of human demonstrations that the student never saw in training. Each asks for the state
-        reached 25 steps later, within 50 steps. Goals you drag yourself can be harder than
-        anything in the benchmark.
-      </p>
+      <p>The controller gets 50 steps to match the goal. It replans after 25 steps. Benchmark uses the original tasks, excluding your edits. These local runs illustrate behavior and do not enter research scores.</p>
     </footer>
     <script type="module" src="app.js"></script>
   </body>

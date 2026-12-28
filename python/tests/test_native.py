@@ -70,3 +70,142 @@ def test_renderer_matches_pygame(simulated_data):
     for state in simulated_data.state[::97].astype(np.float64):
         expected = to_student(render_state(env, state)).astype(int)
         assert np.abs(expected - sim.render(state, 64)).mean() < 0.4
+
+
+def test_public_native_boundary(monkeypatch):
+    from dataclasses import replace
+
+    from jepa_pusht.errors import StageError
+    from jepa_pusht.native import library_path
+
+    _, file = export_random()
+    altered = replace(file, header=replace(file.header, latent_dim=1))
+    with pytest.raises(StageError, match="E_INTEGRITY"):
+        NativeModel(altered)
+    image = random_images(1)[0][:, ::-1]
+    with NativeModel(file) as model:
+        z = model.encode(image)
+        np.testing.assert_array_equal(z, IntegerModel(file).encode(image))
+        actions = np.zeros(50, np.int16)
+        for start, plan in (
+            (z[:-1], actions),
+            (z.astype(float), actions),
+            (z, actions[:-1]),
+            (z, actions.astype(int)),
+            (z, np.full(50, -32768, np.int16)),
+        ):
+            with pytest.raises(StageError, match="E_INPUT"):
+                model.rollout(start, plan)
+        for seed in (-1, 2**64, 1.0, False):
+            with pytest.raises(StageError, match="E_INPUT"):
+                model.plan(image, image, seed)
+        with pytest.raises(StageError, match="E_INPUT"):
+            model.plan(image, image, 0, CemConfig(4, 4, 0, 50, 5))
+        with pytest.raises(StageError, match="E_INPUT"):
+            model.plan(image, image[1:], 0)
+        high, _ = model.plan(image, image, 2**64 - 1, CemConfig(8, 8, 2))
+        np.testing.assert_array_equal(model.rollout(z, high.actions), high.imagined)
+    model.close()
+    with pytest.raises(StageError, match="E_CLOSED"):
+        model.encode(image)
+    with NativeSim() as sim:
+        for bad in (np.zeros(6), np.full(7, np.nan), np.zeros(7, np.float32)):
+            with pytest.raises(StageError, match="E_INPUT"):
+                sim.set_state(bad)
+        with pytest.raises(StageError, match="E_INPUT"):
+            sim.render(np.zeros(7), 65)
+        with pytest.raises(StageError, match="E_INPUT"):
+            sim.step(np.zeros(3))
+    with pytest.raises(StageError, match="E_CLOSED"):
+        sim.step(np.zeros(2))
+    monkeypatch.setenv("JEPA_NATIVE_LIB", "relative/lib")
+    with pytest.raises(StageError, match="E_CONFIG"):
+        library_path()
+
+
+def test_concurrent_close_drains_borrowers(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    _, file = export_random()
+    model = NativeModel(file)
+    obs, goal = random_images(2)
+    barrier = threading.Barrier(3)
+    release = threading.Event()
+    real = model._lib.jepa_plan
+
+    def slow(*args):
+        barrier.wait(5)
+        assert release.wait(5)
+        return real(*args)
+
+    monkeypatch.setattr(model._lib, "jepa_plan", slow)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = [pool.submit(model.plan, obs, goal, 0) for _ in range(2)]
+        barrier.wait(5)
+        closed = pool.submit(model.close)
+        try:
+            with model._lock:
+                assert model._lock.wait_for(lambda: model._closing, timeout=1)
+            assert not closed.done()
+            with pytest.raises(RuntimeError, match="E_CLOSED"):
+                model.encode(obs)
+        finally:
+            release.set()
+        a, b = [f.result()[0] for f in futures]
+        assert a.hash == b.hash and not np.shares_memory(a.actions, b.actions)
+        closed.result()
+
+
+def test_native_command_protocol(tmp_path):
+    import hashlib
+    import json
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).parents[2]
+    exe = str(root / "rust/target/release/jepa-plan")
+    model = str(root / "fixtures/random.jepa")
+    obs, goal = tmp_path / "secret.obs", tmp_path / "goal"
+    obs.write_bytes(bytes(12288))
+    goal.write_bytes(b"\xff" * 12288)
+    base = ["--model", model, "--obs", str(obs), "--goal", str(goal)]
+
+    def invoke(args, expected):
+        p = subprocess.run([exe, *args], text=True, capture_output=True, check=False)
+        assert p.returncode == expected and "secret" not in p.stderr
+        if expected:
+            assert not p.stdout and json.loads(p.stderr)["stage"] == "plan"
+            return json.loads(p.stderr)["code"]
+        assert not p.stderr
+        return json.loads(p.stdout)
+
+    for extra in (
+        ["trailing"],
+        ["--seed"],
+        ["--seed", "-1"],
+        ["--seed", str(2**64)],
+        ["--seed", "3", "--seed", "0"],
+        ["--obs", str(obs)],
+    ):
+        assert invoke(base + extra, 2) == "E_USAGE"
+    assert invoke(base, 0)["actions"] == invoke(base + ["--seed", "42"], 0)["actions"]
+    for kind in ("symlink", "hardlink", "same"):
+        dest = tmp_path / kind
+        if kind == "same":
+            dest = obs
+        elif kind == "symlink":
+            dest.symlink_to(obs)
+        else:
+            dest.hardlink_to(obs)
+        assert invoke(base + ["--out", str(dest)], 1) == "E_CONFIG"
+        assert obs.read_bytes() == bytes(12288)
+    bad = tmp_path / "missing" / "out"
+    assert invoke(base + ["--out", str(bad)], 1) == "E_IO" and not bad.exists()
+    out = tmp_path / "plan"
+    result = invoke(base + ["--seed", "0", "--out", str(out)], 0)
+    assert result["cost"] == 117440352 and len(out.read_bytes()) == 100
+    assert np.fromfile(out, "<i2").tolist() == result["actions"]
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == result["plan_sha256"]
+    obs.write_bytes(b"short")
+    assert invoke(base, 1) == "E_INPUT"
