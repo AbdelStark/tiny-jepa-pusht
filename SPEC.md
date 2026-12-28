@@ -41,5 +41,7 @@ describe the starting point. Acceptance records a design decision, not its imple
 | [0011](docs/rfcs/RFC-0011-release-evidence.md) | Model promotion and measured reports | v1.0 |
 | [0012](docs/rfcs/RFC-0012-delivery.md) | Build, verification and distribution | v1.0 |
 
-Follow [the release sequence](docs/spec/09-release-and-versioning.md#milestones)
-for the order of work. Each RFC lists its own closure tests and unresolved checks.
+Use the [implementation tracker](docs/roadmap/IMPLEMENTATION.md) to find
+the issues for each [milestone](docs/spec/09-release-and-versioning.md#milestones),
+their prerequisites and the [contract coverage map](docs/roadmap/IMPLEMENTATION.md#contract-coverage).
+Each RFC lists its own closure tests and unresolved checks.
