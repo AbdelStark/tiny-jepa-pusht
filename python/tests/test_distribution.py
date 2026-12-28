@@ -59,3 +59,16 @@ def test_unreviewed_claim(tree, asset):
     write_json(tree / INVENTORY, doc)
     with pytest.raises(StageError):
         inventory(tree)
+
+
+@pytest.mark.parametrize(
+    "artifact",
+    ["results/orphan.json", "models/gate.json", "models/z96_int8.jepa", "web/bundle.json"],
+)
+def test_empty_checkout_rejects_partial_release(tree, artifact):
+    from checks.evidence import check
+
+    assert check(tree).startswith("No research candidate")
+    write_json(tree / artifact, dict(schema=1, kind="bundle", status="released"))
+    with pytest.raises(StageError):
+        check(tree)
