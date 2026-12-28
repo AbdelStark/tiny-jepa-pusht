@@ -43,7 +43,13 @@ from jepa_pusht.results import GATE
 TASKS_SHA = "7ce070af74c2664f6e0af5208a756c188ca630c4de97cd4652fe711376361886"
 FILES = {"model": "model.jepa", "module": "jepa_pusht.wasm", "tasks": "tasks.json"}
 LIMITS = {"model": MAX_FILE, "module": 160 << 10, "tasks": 64 << 10}
-RUNTIME_SOURCES = ("rust/src", "rust/Cargo.toml", "rust/Cargo.lock", "rust-toolchain.toml")
+RUNTIME_SOURCES = (
+    "rust/src",
+    "rust/build.rs",
+    "rust/Cargo.toml",
+    "rust/Cargo.lock",
+    "rust-toolchain.toml",
+)
 
 
 def runtime_commit(root: Path) -> str:

@@ -62,7 +62,7 @@ def test_duplicate_wheel_member(tmp_path):
 
 
 def test_compiler_hardlink_is_input_only(tmp_path):
-    from checks.package import planner_bytes
+    from checks.package import binary_bytes
     from jepa_pusht.provenance import resolve_output
 
     release = tmp_path / "rust/target/release"
@@ -71,10 +71,15 @@ def test_compiler_hardlink_is_input_only(tmp_path):
     src.write_bytes(b"planner")
     output = release / "jepa-plan"
     output.hardlink_to(src)
-    assert planner_bytes(tmp_path) == b"planner"
+    assert binary_bytes(tmp_path, "jepa-plan") == b"planner"
     with pytest.raises(StageError):
         resolve_output(tmp_path, "rust/target/release/jepa-plan")
+    src.write_bytes(b"install name " + bytes(tmp_path) + b"/libjepa_pusht.dylib")
+    with pytest.raises(StageError) as error:
+        binary_bytes(tmp_path, "jepa-plan")
+    assert error.value.field == "build_path"
+    src.write_bytes(b"planner")
     output.unlink()
     output.symlink_to(src)
     with pytest.raises(StageError):
-        planner_bytes(tmp_path)
+        binary_bytes(tmp_path, "jepa-plan")
