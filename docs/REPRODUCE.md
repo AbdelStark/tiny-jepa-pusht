@@ -66,12 +66,71 @@ issue snapshot are exempt from the current command check.
 directories. `make evidence` checks every available real record, even on a
 partial candidate. Missing evidence cannot satisfy `make gate`. `make e2e`
 drives the served page over loopback and compares all plans and outcomes
-on six tasks. It also exercises interruption, keyboard input, asset errors,
+on six tasks, tests the results page and checks the full paired replay
+against both native and browser simulations. It also exercises interruption, keyboard input, asset errors,
 a crashed worker and a timeout. For manual replay run `make serve` and
 open [the page](http://localhost:8080/). Use reload after a failed startup.
 Check MIME types, byte counts and the bundle receipt before retrying.
 
+## Motion student
+
+The [v1.1 model card](../models/z96_motion.md) reports results under
+[the paired protocol](rfcs/RFC-0013-motion-student.md#cohorts-and-estimands).
+Start with `make evidence` and `make gate`. They check the deployed graph
+and recompute the decision, ordered comparisons, movement subsets and
+demonstration bootstrap from [the study](../results/motion/benchmark.json).
+This offline check uses the published outcomes. To rerun the simulator,
+provision a fresh full checkout with the native library and the default
+`work/` directory. Allow network access for `make data` only.
+
+```sh
+make data
+(cd python && uv run --frozen python checks/research_inputs.py --work ../work)
+make replay-motion
+```
+
+The replay compares seed-specific hits and observation counts in order.
+It verifies the generated-goal construction and visual forecasts, including
+the command interventions. Expect 657, 649 and 656 successes out of 950 for
+v1.1 and 396, 410 and 401 for v1.0. The stress cohort uses one seed, with
+50/190 and 27/190 respectively. Two supplemental mixed-predictor rows use
+an unreleased research graph. The public verifier checks their recorded
+outcomes and descriptors. The simulator replay excludes those rows.
+
+To repeat exclusion screening and rebuild the graph, continue in the same
+checkout. Use the [CPU environment](#recorded-cpu-run). Budget several
+hours for all shards and repeated planning. Keep the archived graph and
+registry in place. Do not start a second training run in an occupied run
+directory. Existing complete verified shards allow skipping the label step.
+
+```sh
+make labels SHARDS=36
+(cd python && uv run --frozen python checks/research_inputs.py --work ../work --shards)
+make screen-motion
+make train MODEL=z96_int8 SHARDS=36
+(cd python && uv run --frozen python checks/replay_training.py --work ../work)
+make adapt
+cmp build/motion/z96_motion.jepa models/z96_motion.jepa
+make demo
+make report
+make gate
+make parity e2e
+git diff --exit-code
+```
+
+`make adapt` verifies the source checkpoints, fits 94 visual and two motion
+coordinates and retrains the transition and proposal under [the fixed schedule](rfcs/RFC-0013-motion-student.md#representation-and-export).
+It writes `build/motion/z96_motion.jepa` and `build/motion/z96_motion.scales.json`.
+Compare the latter with `scales` in [the motion record](../models/z96_motion.json).
+A different checkpoint, calibration or model hash requires investigation.
+Floating training and rendering can depend on the host. Keep private data,
+untrusted serialized checkpoints and intermediate paths out of publications.
+
 ## Measurement order
+
+The following procedure documents the original v1.0 study at its
+[producing revisions](#frozen-run-of-2026-12-28). Use an empty evidence
+tree at the corresponding stage. For v1.1 use [the motion commands](#motion-student).
 
 Use clean source and an empty private work directory. Budget at least 8 GiB
 of free scratch **after** installing dependencies and 16 GiB addressable RAM.
@@ -307,18 +366,20 @@ describe the recorded tasks and cannot establish independence.
 make gate
 make report
 (cd python && uv run --frozen jepa-pusht report --check)
-make demo MODEL=z96_int8
+make demo
 make wasm
 make parity e2e evidence
 git diff --check
 ```
 
-The gate checks identity, size, protocol, coverage, statistics and usefulness.
-A passing student solves at least 29/500 **and** more tasks than no-op.
+The gate checks both the historical decision and the v1.1 study.
+A passing v1.0 student solves at least 29/500 **and** more tasks than no-op.
 If usefulness alone fails, retain the negative result with `make report`.
 A failed candidate stays ineligible for promotion. Never change the budget,
 threshold or recipe after access to test outcomes. The report writes the
-table, figure, decision and `models/z96_int8.md`. Review them together.
+historical table, figure, decision and `models/z96_int8.md`. It also checks
+the paired table in the README and `models/z96_motion.md` against the
+ordered study. Review them together.
 
 To review golden changes, first run `make parity` on the old corpus.
 Generate in `python/` with `uv run --frozen jepa-pusht fixture` only after
@@ -326,7 +387,9 @@ the source changes are understood. Compare old and new graph, frame and
 action hashes, preserve legacy vectors, regenerate again and require
 identical bytes. Obtain review of any changed expectation.
 
-The site loads `model.jepa`, `jepa_pusht.wasm` and `tasks.json` beside its
+The comparison page checks `comparison.json` and `replays.json` against the
+size and digest values in [the asset list](../web/assets.js). The planner
+loads `model.jepa`, `jepa_pusht.wasm` and `tasks.json` beside its
 receipt. A fixture is synthetic. A candidate is unverified for release.
 A released model has a complete reviewed chain. After regeneration check
 the page before copying any directory. [The bundle receipt](../web/bundle.json) identifies the actual model,
@@ -361,6 +424,38 @@ For a reviewed run, copy the complete timestamped directory as
 including path, byte count and hash. Release validation recomputes the
 distributions, host and binary identities. A diagnostic control without a
 paired candidate and review does not satisfy this step.
+
+### Motion release verification
+
+A clean [rebuild at 77cb4bc](https://github.com/AbdelStark/tiny-jepa-pusht/tree/77cb4bcfbbd424bbe4c0a7247cb34a725741a0a3)
+started with the verified 36 archived label shards and their receipts.
+It repeated the base 17,500 updates, validated the projections and
+checkpoints and ran the 18,400 adaptation updates. The exported graph
+and calibration file matched byte for byte. This check reused the labels.
+The screening pass matched all 950 starts after 20 substitutions. The
+private-input replay matched all 22 non-mixed policy and seed combinations
+on those episodes and ten on the generated pushes. The construction replay
+reached all 190 goals. Both graphs matched the recorded forecasts at all
+six boundaries on both cohorts.
+
+The [timing distributions](timings/summary.json) come from [clean source b2d7227](https://github.com/AbdelStark/tiny-jepa-pusht/tree/b2d7227ef0ed42b2e7e0622c9fa3a22142dc0ec9)
+and runtime [8531f6e](https://github.com/AbdelStark/tiny-jepa-pusht/tree/8531f6e6c3f2eaa7c7871fb2e1079e72bc2bde03).
+Each row includes 20 plans after three warmups. The [review](timing-review.json)
+covers a 16-core M4 Max, 48 GiB on AC power, Darwin 25.6.0, Python 3.12.16
+and Node 22.24.0. The browser module ran in a local script engine.
+These measurements exclude UI rendering, downloads and simulation.
+
+| Workload | Median ms | p95 ms | Plans/s | Peak bytes | Scope |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Control native](timings/1/control-native.json) | 133.73 | 137.10 | 7.46 | 42,319,872 | Process RSS |
+| [Control module](timings/1/control-wasm.json) | 397.11 | 404.41 | 2.52 | 2,359,296 | Linear memory |
+| [Motion native](timings/1/model-native.json) | 132.56 | 136.97 | 7.53 | 43,401,216 | Process RSS |
+| [Motion module](timings/1/model-wasm.json) | 406.09 | 414.62 | 2.47 | 2,359,296 | Linear memory |
+
+For black and white frames and seed 0, the motion graph gave action digest
+`c0a6efff02d92c5b464095000442e148c57d87238252d1963d3e1f664ccfa14e`
+on both hosts. Check the [model digest](../models/z96_motion.json) and
+the host-specific runtime hashes before comparing new measurements.
 
 ## Installation and packaging
 
@@ -413,7 +508,9 @@ The maintainer must review [all asset decisions](distribution.json),
 including the derived model and task states. Record the approval against
 the exact version or digest. Do not ship the input weights, raw data or
 private checkpoints. Q1 and Q2 in [the delivery RFC](rfcs/RFC-0012-delivery.md#open-questions)
-record the two approvals for v1.0.0. Recheck both on any change to the covered assets or host.
+record the two original approvals. For v1.1.0, verify the current
+[timing receipt](timing-review.json) and distribution review again. Recheck
+both on any change to the covered assets or host.
 
 ### Release checklist
 
@@ -471,7 +568,7 @@ foreign code. A check on another platform cannot qualify a timing host.
    discard the staging attempt. Verify the nine files against `release.json`
    and record the digest of `SHA256SUMS` outside the directory.
 2. Transfer only those nine **already approved public files** through a
-   temporary orphan branch `release-inventory/v1.0.0`. Start from an empty
+   temporary orphan branch `release-inventory/v1.1.0`. Start from an empty
    directory, copy the nine files, create a root commit without workflows,
    and push the new branch. No source merge, private input or signing secret
    crosses this boundary. Treat this branch as untrusted transport.
@@ -505,7 +602,7 @@ commit. Its signature and checksum subject then disappear from that copy.
 
 For a tag whose original workflow cannot complete, keep the tag intact.
 The maintainer can dispatch the reviewed workflow from main with
-`existing_tag=v1.0.0` and `publish=false`. Authorize main in the two
+`existing_tag=v1.1.0` and `publish=false`. Authorize main in the two
 release environments only for this recovery. The source job checks the
 remote signature and active creation, deletion and update rules scoped
 to exactly that tag. It verifies main ancestry, extracts the original
@@ -559,7 +656,7 @@ these states. This limits the meaning of a held-out result. See the
 
 ### Local replay and timing record
 
-The v1 [bundle](../web/bundle.json) has SHA-256
+The v1.0 [bundle](https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.0.0/web/bundle.json) has SHA-256
 `457ed546fa79ddef34a38acb2837aaff322910792f9f72a588d40d37003e7efc`.
 The 115,716-byte module has SHA-256
 `e879024a839092891d885ab0a73372ee11f07d0fa118196e63f8c565caa2d36b`.
@@ -575,7 +672,7 @@ plans. These local rollouts use a different simulator from the scorecard.
 
 ### Release timing and identity
 
-[Final timings](timings/summary.json) come from `make bench` on clean
+[Final timings](https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.0.0/docs/timings/summary.json) come from `make bench` on clean
 revision `7d9d6f39678d9eb311ec51a781b1dc287d162a58`. The 16-core
 arm64 host with 48 GiB of RAM used AC power and reported no thermal
 warning. Each of four independent processes used three warmups and
@@ -584,12 +681,12 @@ rounds after the comparisons in the [budget](spec/08-performance-budget.md#quali
 
 | Model and runtime | Median ms | p95 ms | Plans/s | Peak bytes | Scope |
 | --- | ---: | ---: | ---: | ---: | --- |
-| [Control native](timings/1/control-native.json) | 126.17 | 129.39 | 7.92 | 40,157,184 | Process RSS |
-| [Control module](timings/1/control-wasm.json) | 367.46 | 373.84 | 2.72 | 2,359,296 | Linear memory |
-| [Student native](timings/1/model-native.json) | 127.82 | 128.86 | 7.81 | 40,894,464 | Process RSS |
-| [Student module](timings/1/model-wasm.json) | 374.48 | 377.28 | 2.67 | 2,359,296 | Linear memory |
+| [Control native](https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.0.0/docs/timings/1/control-native.json) | 126.17 | 129.39 | 7.92 | 40,157,184 | Process RSS |
+| [Control module](https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.0.0/docs/timings/1/control-wasm.json) | 367.46 | 373.84 | 2.72 | 2,359,296 | Linear memory |
+| [Student native](https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.0.0/docs/timings/1/model-native.json) | 127.82 | 128.86 | 7.81 | 40,894,464 | Process RSS |
+| [Student module](https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.0.0/docs/timings/1/model-wasm.json) | 374.48 | 377.28 | 2.67 | 2,359,296 | Linear memory |
 
-The [review](timing-review.json) covers the release runtime from
+The [review](https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.0.0/docs/timing-review.json) covers the release runtime from
 `7da5bf80aab6e5a17765054ad801a0696d7b1762`. The native library SHA-256 is
 `a0097db52d0e7f6fd41e1014fd806cda68e963933212c59cc1ff4ca77ba7f397`.
 The [earlier measurements](timings-candidate/summary.json) used runtime

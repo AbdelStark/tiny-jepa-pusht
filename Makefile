@@ -4,11 +4,12 @@ SHELL := bash
 RUN := cd python && uv run --frozen
 CLI := $(RUN) jepa-pusht
 MODEL ?= z96_int8
+demo: MODEL = z96_motion
 TASKS ?= official
 WASM := rust/target/wasm32-unknown-unknown/release/jepa_pusht.wasm
 
 .PHONY: help setup native wasm lint types abi test test-python test-rust parity e2e evidence check bench docs package release-check \
-        data labels train export eval freeze demo gate report serve
+        data labels train export eval freeze adapt replay-motion screen-motion demo gate report serve
 
 help: ## List targets
 	@grep -hE '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
@@ -38,7 +39,7 @@ lint: ## Ruff, rustfmt and clippy
 	cd rust && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
 
 types: ## Strict public signatures and evidence record types
-	$(RUN) mypy --strict --follow-imports=silent jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline,records,data,registry,metrics,evaluate,results,gate,report,fixtures,bundle,distribution}.py checks/public_api.py
+	$(RUN) mypy --strict --follow-imports=silent jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline,records,data,registry,metrics,evaluate,results,gate,report,fixtures,bundle,distribution,motion}.py checks/public_api.py
 
 abi: native ## Compile, link and execute the public C interface
 	mkdir -p build
@@ -59,8 +60,10 @@ parity: native ## Compare full plan records on all hosts and reject malformed gr
 	node tests/session.mjs
 	node tests/parity.mjs
 
-e2e: ## Drive the real page in Chromium (needs Playwright)
+e2e: native ## Drive both pages in Chromium and verify all paired simulator replays
 	node tests/e2e.cjs
+	$(RUN) python -m checks.replays
+	node tests/replays.mjs
 
 bench: native ## Time the fixed control and any registered candidate in fresh processes
 	$(RUN) python -m checks.bench
@@ -101,12 +104,22 @@ eval: native ## Closed-loop evaluation: MODEL=<name|teacher|no-op> TASKS=<offici
 freeze: parity evidence ## Write the policy for the clean measured dev candidate before test
 	$(RUN) python -m checks.candidate freeze
 
-demo: native ## Stage $(MODEL) in the browser demo and refresh the golden plans
+adapt: native ## Rebuild and compare the motion graph from local v1.0 labels and checkpoints
+	$(RUN) python -m checks.adapt
+
+screen-motion: ## Recreate the 950 episode selection and exact endpoint exclusions from private labels
+	$(RUN) python -m checks.motion_tasks
+
+replay-motion: native ## Re-run the released controllers and controls on both motion cohorts
+	$(RUN) python -m checks.replay_motion --controls
+
+demo: native ## Stage the motion model (or MODEL=...) and regenerate full plan fixtures
 	$(CLI) demo $(MODEL)
 	$(CLI) fixture
 
-gate: ## Release gate from models/gate.json
+gate: ## Check the original decision and paired motion study
 	$(CLI) gate
+	$(RUN) python -m checks.evidence
 
 report: ## Regenerate the README tables and figures from results/
 	$(CLI) report

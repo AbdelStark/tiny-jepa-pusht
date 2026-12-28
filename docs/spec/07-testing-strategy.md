@@ -3,8 +3,8 @@
 ## Verification tiers
 
 All commands run from the root unless a directory is specified. These are
-v1 acceptance commands. [Current gaps](11-baseline.md#starting-point) are
-intentional work items. Provision locked dependencies and browser binaries
+v1 acceptance commands. The [baseline](11-baseline.md#starting-point)
+describes the original checkout. Provision locked dependencies and browser binaries
 first. Default tests must then run without credentials, network or GPU.
 
 | Tier | Entry point | Required evidence |
@@ -12,7 +12,7 @@ first. Default tests must then run without credentials, network or GPU.
 | Pure | `make test-rust` and `make test-python` | Scalar oracles, malformed records, tiny simulated dataset, native round trips, training and metric tests. A missing library fails the job. |
 | Contract | `make parity` | Read-only golden checks on both models and independent cross-engine vectors. Repeat after `make wasm`. |
 | Integration | `make check` | Locked dependencies, lint, formatting, public types, unit and fixture pipeline, parity, docs and fixture gate/report checks. Verify real records when present. |
-| Browser | `npm ci` during provisioning, then `make e2e` | Real served page, six task outcomes and every digest, input, failure, cancellation and keyboard flows. |
+| Browser | `npm ci` during provisioning, then `make e2e` | Real served page, six task outcomes and every digest, input, failure, cancellation and keyboard flows. Test the comparison filters, trace integrity, mobile widths and all 50 replay pairs. |
 | Research | [reproduction sequence](../rfcs/RFC-0011-release-evidence.md#measurement-order) | Verified inputs, accepted run records, reviewed candidate and paired results. Explicit opt-in only. |
 | Release | `make release-check` | Complete real gate, read-only report, clean package install, fresh module parity, browser, rights and performance reports. Missing evidence always fails. |
 
@@ -51,6 +51,11 @@ first. Default tests must then run without credentials, network or GPU.
   at its producing boundary. Include a conflicting writer, redaction
   markers, stale result on a different file, missing disclosure review,
   disabled network and an unchanged tree after read-only checks.
+- **MOTION-REPLAY.** [The motion checks](../REPRODUCE.md#motion-student)
+  must recover both cohorts, compare policy bits in order and verify each
+  forecast intervention. Mutating a bitstring while keeping the same total
+  must fail. Smoke-test the signed sum, scaling and frozen-visual ablation
+  independently of the paired result. Require [both gates](00-overview.md#motion-release).
 
 ## Golden cases
 
@@ -67,6 +72,12 @@ Case = {input:Frames|Pose,seed:string,cem:CemConfig,plan:Plan,
 Frames = {kind:"rgb",obs:Ref,goal:Ref}
 Pose   = {kind:"pose",start:f64[7],goal:f64[7]}
 ```
+
+The v1.1 suite retains all 18 predecessor plans and adds five complete
+motion-graph plans. The 41 malformed graphs must still fail on each host.
+Compare all 152 local plan hashes and stopping steps separately from the
+golden cases. The native and browser replay must match the published
+[traces](../../web/replays.json) within the [pose tolerance](../rfcs/RFC-0013-motion-student.md#controls-and-delivery).
 
 Keep the original weights for regression and add fixed black/white and
 nonuniform RGB files. For an updated demo preserve the original baseline

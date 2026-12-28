@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.1.0 (2026-12-28)
+
+- The [motion student](models/z96_motion.md) replaces the default demo
+  graph. Two coordinates track accumulated commands. Its 182,384 bytes
+  use wire version 2 and the existing search and runtime interfaces.
+- [Paired evaluation](docs/rfcs/RFC-0013-motion-student.md) compares both
+  versions on 950 additional episodes from 19 existing demonstration
+  sources. Mean success over three planner seeds rose from 42.4% to 68.8%.
+  A straight pusher still won on 190 generated pushes, 75 hits to 50.
+- The [results page](https://abdelstark.github.io/tiny-jepa-pusht/evidence.html)
+  shows the controller comparisons and all 50 paired simulator replays.
+  The two simulators have different dynamics. Keep their results separate.
+- Added [rebuild and replay commands](docs/REPRODUCE.md#motion-student),
+  ordered outcomes, a second promotion check and five full-plan vectors.
+
+### Migration from 1.0.0
+
+Use `models/z96_motion.jepa` for the new controller. For the original
+plan bytes, keep `models/z96_int8.jepa`, the same frames, solver and seed.
+The [original release](https://github.com/AbdelStark/tiny-jepa-pusht/releases/tag/v1.0.0)
+retains its timing records, 211/500 test score and complete static site.
+Deploy the entire matching site archive together. No ABI or file conversion
+is required. No public call is deprecated.
+
 ## 1.0.0 (2026-12-28)
 
 The [frozen controller](models/z96_int8.md) uses 182,384 bytes. Its

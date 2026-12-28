@@ -22,6 +22,12 @@ training and measurement order and the [specification](../SPEC.md) for
 compatibility, failure codes and versioned records. Fixture agreement alone
 establishes no controller success rate.
 
+For the v1.1 controller load [z96_motion.jepa](../models/z96_motion.jepa).
+The [motion study](../docs/REPRODUCE.md#motion-student) adds checkout
+commands to compare the exported bytes, forecasts and ordered outcomes.
+The base recipe below still creates the original checkpoints. The planner
+ABI, image shape and integer action units are unchanged.
+
 ## Public calls and failures
 
 Use `make types` to check [the public call signatures](../docs/spec/02-public-api.md#python),

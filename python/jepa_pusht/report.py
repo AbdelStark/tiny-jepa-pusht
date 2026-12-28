@@ -7,6 +7,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from io import BytesIO
 from pathlib import Path
 
+from jepa_pusht import motion
 from jepa_pusht.errors import fail
 from jepa_pusht.gate import Decision, Rows, compare, evidence_refs, verified_evidence
 from jepa_pusht.metrics import ResultRecord
@@ -15,6 +16,7 @@ from jepa_pusht.provenance import (
     Ref,
     byte_ref,
     describe_host,
+    ref,
     resolve_output,
     resolve_root,
     write_bytes,
@@ -159,6 +161,90 @@ def figure(rows: Rows) -> bytes:
         return b"\n".join(line.rstrip() for line in buf.getvalue().split(b"\n"))
 
 
+MOTION_START = "<!-- motion:start -->"
+MOTION_END = "<!-- motion:end -->"
+CONTROLLERS = {
+    "primary": "v1.1",
+    "v1": "v1.0",
+    "proposal": "v1.1 proposal only",
+    "motor": "v1.1 motor dynamics only",
+    "direct": "Straight pusher",
+    "no-proposal": "v1.1 without proposal",
+    "v1-proposal": "v1.0 proposal only",
+    "v1-narrow": "v1.0 narrow search",
+    "corrected": "v1.0 narrow search + correction",
+    "corrected-proposal": "v1.0 proposal + correction",
+    "mixed": "Mixed predictor",
+    "mixed-corrected": "Mixed predictor + correction",
+}
+
+
+def motion_table(root: Path, *, full: bool) -> str:
+    """Render the checked matched comparison separately from the v1.0 report."""
+    report = motion.compare(root)
+    reserve = report["reserve"]
+    delta = reserve["differences"]["primary vs v1"]["all"]
+    lo, hi = delta["interval"]
+    lines = (
+        []
+        if full
+        else [
+            f"**+{delta['demo_effect'] * 100:.1f} percentage points** for v1.1 over v1.0 "
+            f"(95% paired interval **+{lo * 100:.1f} to +{hi * 100:.1f}**).",
+            "",
+        ]
+    )
+    lines.extend(
+        [
+            "| Controller | Hits out of 950 by seed | Mean success | T must move (620) | Generated pushes (190) |",
+            "| --- | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    for key, name in CONTROLLERS.items():
+        if not full and key not in ("primary", "v1", "proposal", "motor", "direct"):
+            continue
+        if key in ("primary", "v1"):
+            path = motion.GRAPH if key == "primary" else "models/z96_int8.jepa"
+            name = f"[{name}]({Path(path).name if full else path})"
+        result = reserve["results"][key]["strata"]
+        counts = " / ".join(map(str, result["all"]["success_by_seed"]))
+        hits = report["stress"]["results"][key]["strata"]["all"]["success_by_seed"][0]
+        lines.append(
+            f"| {name} | {counts} | {result['all']['task_mean']:.1%} | "
+            f"{result['move']['task_mean']:.1%} | {hits}/190 |"
+        )
+    if not full:
+        lines.extend(
+            [
+                "",
+                "The 620 movement tasks are a subset of the 950 episodes from 19 demonstrations. "
+                "Planner seeds are 42, 43 and 44 in order. Deterministic controls run once. "
+                "The generated pushes use different episodes and seed 42 only.",
+            ]
+        )
+    return "\n".join(lines)
+
+
+def insert_motion(root: Path, source: str, *, full: bool) -> str:
+    start, end = MOTION_START, MOTION_END
+    if (
+        source.count(start) != 1
+        or source.count(end) != 1
+        or source.index(end) < source.index(start)
+        or (not full and source.index(end) > source.index(START))
+    ):
+        fail("E_GATE", "motion_markers")
+    return (
+        source.partition(start)[0]
+        + start
+        + "\n\n"
+        + motion_table(root, full=full)
+        + "\n\n"
+        + end
+        + source.partition(end)[2]
+    )
+
+
 def render(root: Path, *, check: bool) -> list[Ref]:
     target = resolve_output(root, "README.md")
     image = resolve_output(root, SVG)
@@ -179,7 +265,14 @@ def render(root: Path, *, check: bool) -> list[Ref]:
         + END
         + source.partition(END)[2]
     )
-    items = [(image, figure(rows), SVG), (target, readme.encode(), "README.md")]
+    items = [(image, figure(rows), SVG)]
+    if (root / motion.GATE).exists():
+        motion.verify(root)
+        card = resolve_output(root, motion.CARD)
+        readme = insert_motion(root, readme, full=False)
+        text = insert_motion(root, card.read_text(encoding="utf-8"), full=True)
+        items.append((card, text.encode(), motion.CARD))
+    items.append((target, readme.encode(), "README.md"))
     for path, raw, _name in items:
         if check:
             if not path.is_file() or path.read_bytes() != raw:
@@ -194,9 +287,15 @@ def update_readme(*, check: bool) -> None:
 
 
 def run_stage(args: argparse.Namespace, stage: Stage) -> list[Ref]:
+    parents = evidence_refs(stage.root)
+    if (stage.root / motion.GATE).exists():
+        parents.extend(
+            ref(resolve_output(stage.root, name), name)
+            for name in (motion.REGISTRY, motion.GATE, motion.BENCHMARK, motion.SUMMARY)
+        )
     stage.begin(
         {"check": args.check},
-        evidence_refs(stage.root),
+        parents,
         describe_host("integer", 1, 1),
         readonly=args.check,
     )

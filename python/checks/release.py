@@ -16,6 +16,8 @@ from jepa_pusht.bundle import validate_bundle
 from jepa_pusht.distribution import INVENTORY, cleared
 from jepa_pusht.errors import StageError
 from jepa_pusht.gate import verified_evidence
+from jepa_pusht.motion import GATE, GRAPH
+from jepa_pusht.motion import verify as verify_motion
 from jepa_pusht.native import library_path
 from jepa_pusht.provenance import (
     COMMIT,
@@ -34,9 +36,7 @@ from jepa_pusht.provenance import (
     write_json,
 )
 from jepa_pusht.records import exact, require
-from jepa_pusht.registry import GRAPH
 from jepa_pusht.report import render
-from jepa_pusht.results import GATE
 
 MANIFEST = "release.json"
 CHECKSUMS = "SHA256SUMS"
@@ -73,7 +73,8 @@ def prerequisites(root):
             and f"## {package.VERSION} " in (root / NOTES).read_text()
         ),
     )
-    check("scientific gate", lambda: verified_evidence(root, promote=True)[0]["passed"])
+    check("motion study", lambda: bool(verify_motion(root)))
+    check("v1.0 scientific gate", lambda: verified_evidence(root, promote=True)[0]["passed"])
     check("report", lambda: bool(render(root, check=True)))
     check("model card and decision", lambda: retain(root, check=True) is None)
     check("asset review", lambda: cleared(root))

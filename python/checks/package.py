@@ -16,6 +16,7 @@ from checks import docs
 from checks.archives import checksums, directory_files, pack, unpack
 from checks.evidence import check
 from jepa_pusht import __version__ as VERSION
+from jepa_pusht import motion
 from jepa_pusht.bundle import validate_bundle
 from jepa_pusht.distribution import check_staged_notices
 from jepa_pusht.fixtures import BLACK_HASH, GOLDEN, SMOKE
@@ -60,6 +61,7 @@ PYTHON = [
     "integer",
     "labels",
     "metrics",
+    "motion",
     "native",
     "pipeline",
     "prng",
@@ -90,6 +92,12 @@ RUST = [
 WEB = [
     "app.js",
     "assets.js",
+    "base.css",
+    "comparison.json",
+    "evidence.css",
+    "evidence.html",
+    "evidence.js",
+    "replays.json",
     "bundle.json",
     "favicon.svg",
     "index.html",
@@ -167,6 +175,14 @@ def sources(root):
         GRAPH,
         REGISTRY,
         GATE,
+        motion.GRAPH,
+        motion.REGISTRY,
+        motion.GATE,
+        motion.SUMMARY,
+        "python/checks/adapt.py",
+        "python/checks/motion_tasks.py",
+        "python/checks/replay_motion.py",
+        "python/checks/replays.py",
         "docs/results/size-success.svg",
         "docs/results/decision.json",
         "docs/timing-review.json",

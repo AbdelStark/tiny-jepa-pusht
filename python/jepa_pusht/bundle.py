@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 
+from jepa_pusht import motion
 from jepa_pusht.data import TASK_DIGESTS, ExpertData
 from jepa_pusht.errors import fail
 from jepa_pusht.format import MAX_FILE, parse
@@ -170,11 +171,18 @@ def validate_bundle(
         )
     if root is not None:
         exact(obj["runtime_commit"], runtime_commit(root), "runtime_commit")
-        for key, path in (("registry_sha256", REGISTRY), ("gate_sha256", GATE)):
+        current = (root / motion.REGISTRY).exists() and obj["registry_sha256"] == ref(
+            resolve_output(root, motion.REGISTRY), motion.REGISTRY
+        )["sha256"]
+        if release:
+            require(current, "release_model", "E_GATE")
+        registry, gate = (motion.REGISTRY, motion.GATE) if current else (REGISTRY, GATE)
+        for key, path in (("registry_sha256", registry), ("gate_sha256", gate)):
             if obj[key] is not None:
                 exact(obj[key], ref(resolve_output(root, path), path)["sha256"], key)
         if obj["registry_sha256"] is not None:
-            exact(obj["model"]["sha256"], read_registry(root)["file"]["sha256"], "model")
+            entry = motion.verify(root) if current else read_registry(root)
+            exact(obj["model"]["sha256"], entry["file"]["sha256"], "model")
         if status == "released":
             verified_evidence(root, promote=True)
     return obj
@@ -259,11 +267,15 @@ def run_stage(args: argparse.Namespace, stage: Stage) -> list[Ref]:
     tasks = selection(data, args.n)
     registry = gate = None
     parents = [existing["module"], *records]
-    if args.name == MODEL:
+    if args.name in (MODEL, motion.MODEL):
         decision, _ = verified_evidence(root, promote=False)
-        graph = ref(root / GRAPH, GRAPH)
-        raw = (root / GRAPH).read_bytes()
-        registry_ref, gate_ref = ref(root / REGISTRY, REGISTRY), ref(root / GATE, GATE)
+        graph_name, record, policy = GRAPH, REGISTRY, GATE
+        if args.name == motion.MODEL:
+            motion.verify(root)
+            graph_name, record, policy = motion.GRAPH, motion.REGISTRY, motion.GATE
+        graph = ref(root / graph_name, graph_name)
+        raw = (root / graph_name).read_bytes()
+        registry_ref, gate_ref = ref(root / record, record), ref(root / policy, policy)
         registry, gate = registry_ref["sha256"], gate_ref["sha256"]
         parents.extend([registry_ref, gate_ref])
         status = "candidate"

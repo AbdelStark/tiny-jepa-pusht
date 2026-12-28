@@ -51,7 +51,9 @@ def test_missing_or_changed_notice(tree):
         inventory(tree)
 
 
-@pytest.mark.parametrize("asset", ["work/teacher", "web/tasks.json", "models/z96_int8.jepa"])
+@pytest.mark.parametrize(
+    "asset", ["work/teacher", "web/tasks.json", "models/z96_int8.jepa", "models/z96_motion.jepa"]
+)
 def test_unreviewed_claim(tree, asset):
     doc = read_json(tree / INVENTORY)
     row = next(x for x in doc["assets"] if x["asset"] == asset)
@@ -63,7 +65,13 @@ def test_unreviewed_claim(tree, asset):
 
 @pytest.mark.parametrize(
     "artifact",
-    ["results/orphan.json", "models/gate.json", "models/z96_int8.jepa", "web/bundle.json"],
+    [
+        "results/orphan.json",
+        "models/gate.json",
+        "models/z96_int8.jepa",
+        "models/z96_motion.jepa",
+        "web/bundle.json",
+    ],
 )
 def test_empty_checkout_rejects_partial_release(tree, artifact):
     from checks.evidence import check

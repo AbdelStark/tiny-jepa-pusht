@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>Push-T results · Tiny JEPA</title>
+    <meta name="description" content="Compare two 182,384-byte Push-T models on the same episodes. Inspect controls, uncertainty, limitations and 50 paired simulator replays.">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="evidence.css">
+  </head>
+  <body>
+    <nav class="site-nav" aria-label="Main">
+      <a class="brand" href="./"><img src="favicon.svg" alt="" width="28" height="28">Tiny JEPA</a>
+      <a href="./">Planner</a>
+      <a href="evidence.html" aria-current="page">Results</a>
+      <a href="https://github.com/AbdelStark/tiny-jepa-pusht">Source</a>
+    </nav>
+    <main>
+      <p id="loading" role="status">Verifying the evaluation and replays…</p>
+      <noscript>Interactive results need JavaScript. <a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.1.0/models/z96_motion.md">Read the model card.</a></noscript>
+      <div id="report" hidden>
+        <header>
+          <div class="summary">
+            <h1>How well does it plan a push?</h1>
+            <p class="lead">Mean goal success rose from <strong id="rate0"></strong> with v1.0 to <strong id="rate1"></strong> with v1.1. Both models occupy 182,384 bytes.</p>
+            <p>We tested both controllers on 950 additional episodes from 19 previously evaluated demonstrations, using three planner seeds.</p>
+            <p id="intro"></p>
+            <p>On <a href="#success" id="stressLink">190 generated pushes</a>, a straight-line controller beat both models. The generator favors direct motion toward the block.</p>
+          </div>
+          <section class="replays" aria-labelledby="replay-title">
+            <div class="topline">
+              <h2 id="replay-title">Browser replay</h2>
+              <select id="demoChoice" aria-label="Public replay task"></select>
+            </div>
+            <div class="boards">
+              <figure>
+                <figcaption>v1.0 <span id="ok0"></span></figcaption>
+                <svg id="stage0" viewBox="0 0 512 512" role="img" aria-label="v1.0 pusher path and final block pose"></svg>
+              </figure>
+              <figure>
+                <figcaption>v1.1 <span id="ok1"></span></figcaption>
+                <svg id="stage1" viewBox="0 0 512 512" role="img" aria-label="v1.1 pusher path and final block pose"></svg>
+              </figure>
+            </div>
+            <div class="playline">
+              <button id="play" class="primary">Replay</button>
+              <input id="frame" aria-label="Simulator step" type="range" min="0" max="50" value="50">
+              <output id="time" for="frame"></output>
+            </div>
+            <p class="note">Blue paths show pusher motion. Green dashes mark the goal. The browser uses different physics from the research simulator. It scored 19/50 for v1.0 and 31/50 for v1.1.</p>
+          </section>
+        </header>
+
+        <section id="success" aria-labelledby="success-title">
+          <h2 id="success-title">Which goals can each controller reach?</h2>
+          <p>For recorded episodes, the goal is 25 steps ahead. Each controller has 50 steps and sees the scene at most twice. Switch task sets to see how movement and contact change the results.</p>
+          <div class="controls" id="groups" aria-label="Task set" role="group">
+            <button data-key="all" aria-pressed="true">All 950</button>
+            <button data-key="move" aria-pressed="false">T must move</button>
+            <button data-key="near" aria-pressed="false">T already close</button>
+            <button data-key="stress" aria-pressed="false">Generated pushes</button>
+          </div>
+          <p id="nobs" class="note" aria-live="polite"></p>
+          <table class="rates">
+            <thead><tr><th scope="col">Controller</th><th scope="col" class="bar">Goal success</th><th scope="col">Rate</th><th scope="col">Hits by seed</th></tr></thead>
+            <tbody id="rates"></tbody>
+          </table>
+          <p id="which"></p>
+          <details>
+            <summary>What the controls change</summary>
+            <p>The proposal predicts actions from the two endpoint embeddings. Proposal only uses those actions directly. No proposal starts search at zero in normalized units. Motor only freezes the first 94 features during rollout and retains the proposal and motion update.</p>
+            <p>The straight pusher estimates the blue center in each image and drives at constant command. Narrow search halves the initial sampling deviation. Correction adjusts the plan with the same blue centers and a known free-space actuator response. That step runs outside the graph.</p>
+            <p>The experimental mixed predictor uses 32,768 additional simulated paths and narrow search. Its training data and controller differ from the release. The v1.1 model uses logged images and commands only for adaptation.</p>
+          </details>
+        </section>
+
+        <section aria-labelledby="paired">
+          <h2 id="paired">How consistent is the change?</h2>
+          <div class="controls">
+            <label>Compare v1.1 with <select id="contrast"></select></label>
+            <a href="#success" id="pairGroup"></a>
+          </div>
+          <p id="effect" role="status"></p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Paired differences for each demonstration">
+            <div id="demos"></div>
+          </div>
+          <p class="note">Each bar shows the difference in percentage points for one source demonstration. Its ID appears below the bar. Rates in the table average tasks. This chart gives each demonstration equal weight, even for subsets with different task counts.</p>
+          <p>We averaged planner seeds within tasks, then resampled the 19 paired demonstrations 20,000 times. The 95% interval describes variation across those sources. Only v1.1 against v1.0 on all 950 episodes was the primary comparison. The other intervals are descriptive.</p>
+        </section>
+
+        <section aria-labelledby="action">
+          <h2 id="action">Do the actions change the forecast?</h2>
+          <p>Keep the starting image fixed and change the commands. Lower error means a closer prediction of the visual features at each step.</p>
+          <div class="controls">
+            <label>Model <select id="forecastModel"><option value="primary">v1.1</option><option value="v1">v1.0</option><option value="mixed">Mixed predictor</option></select></label>
+            <label>Tasks <select id="forecastGroup"><option value="reserve">950 episodes</option><option value="stress">190 generated pushes</option></select></label>
+          </div>
+          <div class="scroll" tabindex="0" role="region" aria-label="Normalized prediction errors">
+            <table class="forecast">
+              <thead><tr><th scope="col">Actions</th><th scope="col">5 steps</th><th scope="col">10</th><th scope="col">15</th><th scope="col">20</th><th scope="col">25</th></tr></thead>
+              <tbody id="forecast"></tbody>
+            </table>
+          </div>
+          <p id="reaction" role="status"></p>
+          <p class="note">We score all models against the first 94 features of the frozen v1.0 encoder. We divide mean squared error by mean target variance over windows and times. The two rescaled motion features never enter this diagnostic.</p>
+        </section>
+
+        <section aria-labelledby="architecture">
+          <h2 id="architecture">What the model learns</h2>
+          <p>Tiny JEPA is a distilled, action-conditioned JEPA-style world model for simulated Push-T. It predicts future image features so the planner can compare possible pushes. It uses no pixel decoder or reward model.</p>
+          <p>In v1.0, a convolutional student learns a projection of a frozen <a href="https://arxiv.org/abs/2603.19312">LeWM</a> teacher’s features. In v1.1, the encoder retains 94 visual targets and learns two coordinates whose change estimates the sum of relative motor commands. Fixed channels add the motor commands during rollout. The other 94 changes are learned.</p>
+          <p>An imitation head proposes 25 actions. The planner samples 300 candidates, retains 30 and repeats for 30 rounds. It ranks the final predicted features by their squared distance to the goal. Read the <a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.1.0/models/z96_motion.md">model card and training recipe</a>.</p>
+          <h3>How small is the model?</h3>
+          <p>Each graph stores 173,794 coefficients including the proposal. Of those, 1,586 in v1.1 are fixed. The file takes 182,384 bytes, and the browser runtime adds 115,716 bytes. Smaller action-conditioned models exist for other tasks, including <a href="https://github.com/kashyin0810/latenttinker/blob/23b33d1a2964ab9649edbe8f9d3dca83f03bd1c6/src/core.js#L434-L477">LatentTinker</a> and <a href="https://github.com/ArtAndrew/tiny-jepa-lab/blob/26a85a0f5bfeaf7afd5aef42c54a08e2bcf5c6a0/artifacts/action_jepa/manifest.json">ORBIT</a>. These counts establish no Push-T size record.</p>
+          <h3>What counts as success?</h3>
+          <p>A hit requires the joint Euclidean error across both pusher and block positions to fall below 20 world units and the wrapped block angle error below 20 degrees on the same step. In the original <a href="https://github.com/AbdelStark/tiny-jepa-pusht/releases/tag/v1.0.0">v1.0.0 evaluation</a>, the older model solved 211/500 tasks. That sample differs from the paired comparison here.</p>
+          <details>
+            <summary>Selection rule and file digests</summary>
+            <p>Development runs determined the model before scoring the additional episodes. The local rule required at least five percentage points of improvement, a positive interval lower limit and a gain when the T had to move. The 19 demonstration sources were held out of student training but had appeared in earlier evaluation. Teacher exposure is unknown.</p>
+            <p><a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.1.0/results/motion/benchmark.json">Ordered outcomes and local freeze record</a></p>
+            <dl id="digests"></dl>
+          </details>
+        </section>
+      </div>
+    </main>
+    <footer><a href="./">Run the planner</a> · <a href="https://github.com/AbdelStark/tiny-jepa-pusht/blob/v1.1.0/docs/REPRODUCE.md">Reproduce the results</a> · <a href="https://github.com/AbdelStark/tiny-jepa-pusht/releases/tag/v1.1.0">Video and downloads</a></footer>
+    <script type="module" src="evidence.js"></script>
+  </body>
+</html>

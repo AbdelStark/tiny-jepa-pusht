@@ -377,7 +377,12 @@ async function boot() {
   check(info.bytes === meta.model.size && info.status === meta.status,"E_INTEGRITY");
   tasks = loaded;
   $("bytes").textContent = info.bytes.toLocaleString("en-US")+" bytes";
-  $("model-status").textContent = {candidate:"Unverified candidate",fixture:"Untuned fixture",released:"Verified release"}[info.status];
+  const version = {
+    "172c998122870513ccb5d5c5d4f8d71f3afb1040132c41e2199fe3b43bae9a03": "v1.1.0",
+    "bed90a3f5b499cc278138cc8852e937cd0043f68ed504d3ffbb28c7168cf8772": "v1.0.0"
+  }[meta.model.sha256];
+  check(info.status !== "released" || version, "E_INTEGRITY");
+  $("model-status").textContent = {candidate:"Unverified candidate",fixture:"Untuned fixture",released:"Verified release · " + version}[info.status];
   $("futures").textContent = (info.samples * info.iters).toLocaleString("en-US");
   index = 0;
   custom = false;

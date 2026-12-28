@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from checks.candidate import CARD, DECISION, retain
+from jepa_pusht import motion
 from jepa_pusht.distribution import cleared
 from jepa_pusht.gate import verified_evidence
 from jepa_pusht.provenance import read_json, resolve_output, resolve_root, validate_manifest
@@ -25,6 +26,19 @@ def check(root: Path) -> str:
     }
     registry = read_registry(root) if resolve_output(root, REGISTRY).exists() else None
     inventory = set()
+    if any(
+        resolve_output(root, name).exists()
+        for name in (
+            motion.GRAPH,
+            motion.REGISTRY,
+            motion.GATE,
+            motion.BENCHMARK,
+            motion.SUMMARY,
+            motion.CARD,
+        )
+    ):
+        motion.verify(root)
+        inventory.add(motion.BENCHMARK)
 
     def receipts(key, *extra):
         inventory.update(
@@ -77,7 +91,10 @@ def check(root: Path) -> str:
             render(root, check=True)
         if released or (root / CARD).exists() or (root / DECISION).exists():
             retain(root, check=True)
-        return f"Full measurement set for {MODEL}. Scientific gate passed = {decision['passed']}."
+        result = f"Full measurement set for {MODEL}. Scientific gate passed = {decision['passed']}."
+        if motion.BENCHMARK in inventory:
+            result += " Verified the paired motion study, 950 continuations and 190 stress tasks."
+        return result
     return f"Validated candidate {MODEL} with {seen} of {len(SELECTIONS)} measurements. Promotion pending."
 
 

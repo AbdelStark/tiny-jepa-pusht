@@ -54,6 +54,14 @@ async function checkPage(browser,url,tasks,expected) {
   const bytes = (await load("model.jepa")).length;
   assert.equal(await text(page,"bytes"),bytes.toLocaleString("en-US")+" bytes");
   assert.equal(await text(page,"futures"),"9,000");
+  // A width change must leave the height stable before the observer redraws the plot.
+  assert.ok(await page.locator("#chart").evaluate(chart => {
+    const height = chart.viewBox.baseVal.height;
+    chart.style.width = "75%";
+    const narrow = chart.clientHeight;
+    chart.style.removeProperty("width");
+    return height === narrow && height === chart.clientHeight;
+  }));
   await page.locator("#run").press("Enter");
   await page.waitForFunction(() => /^[a-f0-9]{64}$/.test(document.querySelector("#hash").textContent));
   assert.equal(await text(page,"hash"),expected[0].hashes[0]);
@@ -177,6 +185,57 @@ async function checkPage(browser,url,tasks,expected) {
   await page.close();
 }
 
+async function checkEvidence(browser,url) {
+  const page = await browser.newPage({ reducedMotion:"reduce" });
+  const errors = [];
+  page.on("pageerror",error => errors.push(error.message));
+  page.on("console",msg => { if (msg.type() === "error") errors.push(msg.text()); });
+  page.on("request",r => { if (!r.url().startsWith(url)) errors.push("external request"); });
+  await page.goto(url);
+  await ready(page);
+  await page.getByRole("link",{name:"Results",exact:true}).click();
+  await page.waitForSelector("#report:visible");
+  assert.equal(await text(page,"rate0"),"42.4%");
+  assert.equal(await text(page,"rate1"),"68.8%");
+  assert.match(await text(page,"intro"),/\+26\.5.*\+22\.7 to \+30\.2/);
+  assert.equal(await page.locator("#demoChoice option").count(),50);
+  assert.equal(await page.locator("#demos svg").count(),19);
+  assert.equal(await page.locator("#rates tr").count(),12);
+  await page.selectOption("#demoChoice","0");
+  assert.equal(await text(page,"ok1"),"Miss");
+  await page.locator("#play").press("Enter");
+  await page.waitForFunction(() => +document.querySelector("#frame").value >= 1);
+  await page.locator("#play").press("Space");
+  await page.locator("#frame").press("Home");
+  assert.equal(await text(page,"time"),"0 / 50");
+  await page.selectOption("#demoChoice","7");
+  assert.equal(await text(page,"ok1"),"Hit at 25");
+  assert.equal(await text(page,"ok0"),"Miss");
+  await page.locator("#stressLink").click();
+  assert.match(await text(page,"nobs"),/^190 tasks/);
+  await page.selectOption("#contrast","direct");
+  assert.match(await text(page,"effect"),/-13\.2 percentage points/);
+  await page.selectOption("#forecastGroup","stress");
+  assert.match(await text(page,"forecast"),/1\.207/);
+  await page.selectOption("#forecastModel","v1");
+  assert.match(await text(page,"forecast"),/1\.382/);
+  for (const [key,label,rate] of [["move","620","57.5%"],["near","330","90.2%"],["all","950","68.8%"]]) {
+    const button = page.locator("button[data-key="+key+"]");
+    await button.press("Enter");
+    assert.equal(await button.getAttribute("aria-pressed"),"true");
+    assert.ok((await text(page,"nobs")).startsWith(label+" tasks"));
+    assert.ok((await page.locator("#rates .primary").textContent()).includes(rate));
+  }
+  for (const width of [1440,845,740,390,320]) {
+    await page.setViewportSize({width,height:860});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await page.getByRole("link",{name:"Planner",exact:true}).click();
+  await ready(page);
+  assert.deepEqual(errors,[]);
+  await page.close();
+}
+
 async function main() {
   const { Runtime,runTask } = await import("../web/runtime.js");
   const rt=await Runtime.load(await load("jepa_pusht.wasm"),await load("model.jepa"));
@@ -197,6 +256,7 @@ async function main() {
       let body=await load(name);
       let mime=TYPES[extname(name)];
       if (fault==="swap" && name==="model.jepa") body[0]^=1;
+      if (fault===name && (name==="comparison.json" || name==="replays.json")) body[0]^=1;
       if (fault==="mime" && name==="jepa_pusht.wasm") mime="text/plain";
       if (fault==="oversize" && name==="bundle.json") body=Buffer.alloc(65537);
       if (fault==="duplicateKey" && name==="bundle.json") body=Buffer.from('{"schema":1,'+body.toString().slice(1));
@@ -226,7 +286,15 @@ async function main() {
     const url="http://127.0.0.1:"+server.address().port+"/";
     browser=await chromium.launch();
     await checkPage(browser,url,tasks,expected);
+    await checkEvidence(browser,url);
     const page=await browser.newPage({reducedMotion:"reduce"});
+    for (const asset of ["comparison.json","replays.json"]) {
+      fault=asset;
+      await page.goto(url+"evidence.html");
+      await page.waitForFunction(() => document.querySelector("#loading").textContent.includes("Could not verify"));
+      assert.ok(await page.locator("#report").isHidden());
+    }
+    console.log("Verified paired results, filters, replay, mobile widths and corrupt evidence handling.");
     for (const failure of ["missing","swap","mime","oversize","duplicateKey","duplicate","shape","unverified"]) {
       fault=failure;
       await page.goto(url);

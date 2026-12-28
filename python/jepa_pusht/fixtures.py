@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 
+from jepa_pusht import motion
 from jepa_pusht.format import (
     FLAG_INT4,
     FLAG_PROPOSAL,
@@ -251,11 +252,12 @@ def run_stage(args: argparse.Namespace, stage: Stage) -> list[Ref]:
         exact(item["sha256"], sha, "legacy")
         inputs.append(item)
     models = inputs[:2]
-    if (stage.root / GRAPH).exists():
-        read_registry(stage.root)
-        candidate = ref(resolve_output(stage.root, GRAPH), GRAPH)
-        models.append(candidate)
-        inputs.append(candidate)
+    for graph, reader in ((GRAPH, read_registry), (motion.GRAPH, motion.read_registry)):
+        if (stage.root / graph).exists():
+            reader(stage.root)
+            candidate = ref(resolve_output(stage.root, graph), graph)
+            models.append(candidate)
+            inputs.append(candidate)
     stage.begin(
         {"author": "integer", "models": models, "high_seed": str(HIGH)},
         inputs,

@@ -98,6 +98,15 @@ itself. Record settings after defaults, including seeds and dtype. The
 Release records embed the pertinent manifest or reference its committed
 bytes. Raw work may remain external with sizes, hashes and regeneration steps.
 
+## Motion evidence
+
+The [v1.1 schemas](../rfcs/RFC-0013-motion-student.md#release-records) add
+`motion_student`, `motion_study` and `motion_gate`, each with `schema:1`.
+Dispatch on kind before version. Preserve the earlier model, task digests
+and promotion receipt. Each cohort orders all policies by the same episode
+and starting index. Never join cohorts by row number. Derived tables use
+the validated study. Round fractions only for presentation.
+
 ## Durable outputs
 
 | Record and path | Owner and validation |

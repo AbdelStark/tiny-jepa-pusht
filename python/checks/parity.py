@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from jepa_pusht import motion
 from jepa_pusht.errors import StageError
 from jepa_pusht.fixtures import (
     BLACK_HASH,
@@ -135,8 +136,7 @@ def check_command(root, path, case, a, b):
 def check(root: Path) -> None:
     models = fields(read_json(root / GOLDEN), "models", kind="golden")["models"]
     names = [SMOKE, CONTROL]
-    if (root / GRAPH).exists():
-        names.append(GRAPH)
+    names.extend(name for name in (GRAPH, motion.GRAPH) if (root / name).exists())
     names.extend(["fixtures/i4.jepa", "fixtures/i4_plain.jepa", "fixtures/i8_plain.jepa"])
     exact([entry["model"]["path"] for entry in models], names, "matrix")
     for path, sha in ORIGINAL.items():

@@ -17,6 +17,7 @@ from checks.parity import check_plan
 from jepa_pusht.bundle import runtime_commit, validate_bundle
 from jepa_pusht.fixtures import BLACK_HASH, CONTROL, GOLDEN, ORIGINAL
 from jepa_pusht.format import load
+from jepa_pusht.motion import GRAPH, read_registry
 from jepa_pusht.native import NativeModel, library_path
 from jepa_pusht.provenance import (
     decode,
@@ -34,7 +35,6 @@ from jepa_pusht.provenance import (
     write_json,
 )
 from jepa_pusht.records import BUDGET, exact, integer, require, scalar
-from jepa_pusht.registry import GRAPH, read_registry
 
 RUNTIMES = ("native", "wasm")
 MODELS = {"control": CONTROL, "model": GRAPH}
