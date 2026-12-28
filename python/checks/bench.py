@@ -149,12 +149,23 @@ def context(root, runtime):
         if wasm
         else "release --locked"
     )
+    return metadata(
+        root,
+        runtime,
+        binary,
+        describe_host("integer", 1, 1),
+        f"{compiler} / {flags} / {version}",
+        {**hardware(), "dirty": git_state(root)[1]},
+    )
+
+
+def metadata(root, runtime, binary, host, toolchain, extensions):
     return dict(
         schema=1,
         kind="timing",
-        host=describe_host("integer", 1, 1),
+        host=host,
         runtime=runtime,
-        toolchain=f"{compiler} / {flags} / {version}",
+        toolchain=toolchain,
         build=runtime_commit(root),
         runtime_sha256=sha256_file(binary),
         seed="0",
@@ -163,8 +174,8 @@ def context(root, runtime):
         obs_sha256=sha256_bytes(RAW[0]),
         goal_sha256=sha256_bytes(RAW[1]),
         module_bytes=binary.stat().st_size,
-        memory_scope="linear" if wasm else "rss",
-        extensions={**hardware(), "dirty": git_state(root)[1]},
+        memory_scope="linear" if runtime == "wasm" else "rss",
+        extensions=extensions,
     )
 
 
@@ -205,6 +216,10 @@ def series(root, directory, *, create):
     )
     validate_bundle(root / "web", root=root)
     meta = {runtime: context(root, runtime) for runtime in RUNTIMES}
+    return _series(root, directory, meta, create=create)
+
+
+def _series(root, directory, meta, *, create):
     models = MODELS if (root / GRAPH).is_file() else {"control": CONTROL}
     cases = {key: inputs(root, path) for key, path in models.items()}
     manifest = dict(schema=1, kind="benchmark", records=[], qualified=False, passed=False)
@@ -259,6 +274,24 @@ def series(root, directory, *, create):
 def approved(root):
     directory = resolve_output(root, "docs/timings")
     decision = series(root, directory, create=False)
+    return _receipt(root, directory, decision)
+
+
+def audit_archived(root, library):
+    """Check a reviewed host's samples against archived bytes without running foreign code."""
+    directory = resolve_output(root, "docs/timings")
+    meta = {}
+    for runtime, binary in (("native", library), ("wasm", root / "web/jepa_pusht.wasm")):
+        record = read_json(resolve_output(directory, f"1/control-{runtime}.json"))
+        meta[runtime] = metadata(
+            root, runtime, binary, record["host"], record["toolchain"], record["extensions"]
+        )
+    exact(meta["native"]["host"], meta["wasm"]["host"], "host")
+    exact(meta["native"]["extensions"]["dirty"], False, "dirty")
+    return _receipt(root, directory, _series(root, directory, meta, create=False))
+
+
+def _receipt(root, directory, decision):
     require(decision["passed"], "budget", "E_GATE")
     receipt = read_json(resolve_output(root, "docs/timing-review.json"))
     exact(

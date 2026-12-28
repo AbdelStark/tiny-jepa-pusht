@@ -13,6 +13,12 @@ The teacher is quentinll/lewm-pusht at 22b330c28c27ead4bfd1888615af1340e3fe9052.
 Its model card declares MIT. The research pipeline fits a separate network
 to projected latents. It does not package the original checkpoint.
 
+The project distributes the fitted z96_int8 graph under the MIT licence
+in LICENSE. The included replay states retain the data notices below.
+The source data, teacher parameters and intermediate training files are
+excluded from the release. The graph digest, exact state selection and
+maintainer decisions are recorded in docs/distribution.json.
+
 Credit the original research
   Maes, Le Lidec, Scieur, LeCun and Balestriero (2026), LeWorldModel,
   https://arxiv.org/abs/2603.19312

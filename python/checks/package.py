@@ -173,7 +173,7 @@ def sources(root):
     ):
         if (root / name).is_file():
             documentation[name] = get(name)
-    for folder in ("results", "docs/timings"):
+    for folder in ("results", "docs/timings", "docs/timings-candidate"):
         for path in (root / folder).rglob("*"):
             if path.is_file():
                 name = path.relative_to(root).as_posix()

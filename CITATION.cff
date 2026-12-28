@@ -5,5 +5,6 @@ title: Tiny JEPA for Push-T
 authors:
   - name: tiny-jepa-pusht contributors
 repository-code: "https://github.com/AbdelStark/tiny-jepa-pusht"
-version: "0.2.0"
+version: "1.0.0"
+date-released: 2026-12-28
 license: MIT

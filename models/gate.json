@@ -1,0 +1,1 @@
+{"candidate_sha256":"bed90a3f5b499cc278138cc8852e937cd0043f68ed504d3ffbb28c7168cf8772","kind":"gate","max_bytes":182384,"min_n":500,"min_wilson_low":0.04,"model":"z96_int8","pairs_sha256":"9ed437309b949332c13a53d73d8b953bcb03e690f56afc5ca78ee22f367ba7f9","protocol":"pusht-rendered-v1","require_no_op_win":true,"schema":1,"tasks":"test"}

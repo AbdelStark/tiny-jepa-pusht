@@ -9,6 +9,18 @@ physics rollout. A separate simulator scores the controller.
 
 [Specification](SPEC.md) · [Architecture](docs/ARCHITECTURE.md) · [Reproduction](docs/REPRODUCE.md) · [Work tracker](docs/roadmap/IMPLEMENTATION.md) · [Verification](docs/roadmap/VALIDATION.md)
 
+## Try the controller
+
+[Open the planner](https://abdelstark.github.io/tiny-jepa-pusht/) or
+[download v1.0.0](https://github.com/AbdelStark/tiny-jepa-pusht/releases/tag/v1.0.0).
+Press **Run** to compare the dashed prediction with the observed distance.
+Drag the goal to test a different push. All planning runs locally.
+
+The model occupies 182,384 bytes. The browser module adds 115,716 bytes.
+On the [reference workload](docs/REPRODUCE.md#release-timing-and-identity)
+the module planned in 374 ms at the median and 377 ms at p95.
+The [research score](#measurements) comes from a separate simulator.
+
 ## Local replay
 
 Use the pinned toolchain in `rust-toolchain.toml`, Python 3.12.16 with
@@ -34,12 +46,36 @@ plan hash and cost. Changing the goal in the page creates a custom diagnostic.
 
 <!-- measurements:start -->
 
-This source checkout contains no complete research scorecard. The bundled
-development model and the synthetic test fixtures have no release status.
-Run `make evidence` to inspect present research records. `make gate` requires
-a frozen model and all six real result records.
+Scientific gate **passed** for `pusht-rendered-v1`. The [policy](models/gate.json) fixes the test criterion.
+
+| Set | System | Solved | Rate | Wilson 95% | Demos | File bytes | Native bytes | Median ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| dev | [z96_int8](results/dev/z96_int8.json) | 61/200 | 30.5% | 24.5–37.2% | 9 | 182384 | 464736 | 143.0 per plan |
+| official | [no-op](results/official/no-op.json) | 0/50 | 0.0% | 0.0–7.1% | 45 | — | — | — |
+| official | [teacher](results/official/teacher.json) | 46/50 | 92.0% | 81.2–96.8% | 45 | 72290721 | — | 343523.1 per batch |
+| official | [z96_int8](results/official/z96_int8.json) | 27/50 | 54.0% | 40.4–67.0% | 45 | 182384 | 464736 | 130.1 per plan |
+| test | [no-op](results/test/no-op.json) | 0/500 | 0.0% | 0.0–0.8% | 19 | — | — | — |
+| test | [z96_int8](results/test/z96_int8.json) | 211/500 | 42.2% | 37.9–46.6% | 19 | 182384 | 464736 | 132.0 per plan |
+
+| Paired set | Control | Student only | Control only | Exact McNemar p |
+| --- | --- | ---: | ---: | ---: |
+| [official](results/official/tasks.json) | no-op | 27 | 0 | 1.49012e-08 |
+| [official](results/official/tasks.json) | teacher | 1 | 20 | 2.09808e-05 |
+| [test](results/test/tasks.json) | no-op | 211 | 0 | 6.07716e-64 |
+
+- [Student SHA-256 `bed90a3f5b499cc278138cc8852e937cd0043f68ed504d3ffbb28c7168cf8772`](models/z96_int8.json)
+- [Native SHA-256 `eb23bc47ee92ba7ee680a6971ca02d54d6101375b698c318483cf4b0740f49f5`](results/dev/z96_int8.json)
+- [Teacher SHA-256 `48938400ae3464c9680731287f583a9cb516f55a8ec64ea13a91be47fb15b607`](results/official/teacher.json)
+
+The student file and teacher checkpoint use different formats. The native size excludes the host. Teacher solve batches vary in size. Student timings measure individual plans.
+
+Images use rendered states. Training demonstrations overlap 44 of 50 official tasks. The 500 test tasks share 19 demonstrations, including states already shown in the demo. Intervals and paired counts describe these tasks. They do not establish population-level superiority.
+
+![File sizes and task success fractions for the rows in the table](docs/results/size-success.svg)
 
 <!-- measurements:end -->
+
+[Model card](models/z96_int8.md) · [Frozen run and timing records](docs/REPRODUCE.md#frozen-run-of-2026-12-28)
 
 ## Research workflow
 

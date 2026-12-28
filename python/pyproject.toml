@@ -1,6 +1,6 @@
 [project]
 name = "jepa-pusht"
-version = "0.2.0"
+version = "1.0.0"
 description = "A byte-scale JEPA world model for Push-T with bit-exact integer planning"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"

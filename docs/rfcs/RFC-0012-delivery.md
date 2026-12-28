@@ -121,9 +121,15 @@ the published checksum file. Verify staged artifacts by unpacking into
 an empty directory. Check version agreement, a complete file allowlist,
 absence of secrets, [licence records](../spec/06-security.md#distribution),
 candidate gate, report, control-qualified timings and static bundle
-identity. A reviewed tag job reruns `make release-check` without publishing
-on failure. A manual release step with scoped writes may attach the
-verified files to the immutable tag. Deployment is separately approved
+identity. The approved host runs `make release-check` on clean source and
+again at the reviewed tag. Do not register the measurement workstation to
+accept remote jobs. Bind the release to the checksum digest in the
+protected annotated tag. A separate read-only job tests the tagged source
+and compares the transferred archives with the digest, sources and measured
+library. The [handoff](../REPRODUCE.md#archive-handoff) treats the temporary
+inventory branch as untrusted input. Fail closed on any mismatch.
+A manual release step with scoped writes may attach only the verified
+files to the immutable tag. Deployment is separately approved
 and copies exactly the verified static archive. Keep the prior complete
 bundle for a tested rollback. On first release withdraw the page if no
 previous verified bundle exists. Never silently repoint a tag.
@@ -154,8 +160,8 @@ and measured records land. Preserve the existing manual deployment boundary.
 
 ## Open Questions
 
-- **OPEN QUESTION Q1.** Which release runner qualifies for the timing budget? Owner @AbdelStark, resolve by 2027-01-15 with a paired [control probe](../spec/08-performance-budget.md#qualification) and committed host record. Keep publication blocked without a qualified runner.
-- **OPEN QUESTION Q2.** Which pinned notices and permissions cover the derived controller, replay states and simulator port? Owner @AbdelStark, resolve by 2027-01-22 by recording the per-asset review and notices. Withhold any unverified distribution and block v1 if a required asset lacks clearance.
+- **Q1 resolved on 2026-12-28 by @AbdelStark.** The 16-core arm64 host with 48 GiB on AC power qualifies for the [reference workload](../spec/08-performance-budget.md#qualification). The [review](../timing-review.json) binds all four [timing distributions](../timings/summary.json) to the v1.0.0 binaries. Requalify after a host or binary change.
+- **Q2 resolved on 2026-12-28 by @AbdelStark.** The [distribution inventory](../distribution.json) and [notices](../../NOTICE) cover the exported controller, replay states, simulator code and dependencies. Keep the upstream data and teacher checkpoint private. A changed input or distributed asset requires a new review.
 
 ## References
 

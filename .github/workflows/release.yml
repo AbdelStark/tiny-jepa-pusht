@@ -20,6 +20,8 @@ jobs:
   source:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      digest: ${{ steps.seal.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -35,14 +37,21 @@ jobs:
           test "$GITHUB_REF_TYPE" = tag
           [[ "$GITHUB_REF_NAME" =~ ^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
           git merge-base --is-ancestor HEAD origin/main
+      - name: Read the independent checksum digest from the protected annotated tag
+        id: seal
+        run: |
+          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$(git rev-parse HEAD)"
+          subject=$(git for-each-ref --format='%(objecttype) %(contents:subject)' "$GITHUB_REF")
+          [[ "$subject" =~ ^tag\ SHA256SUMS\ ([0-9a-f]{64})$ ]] || exit 1
+          echo "digest=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
 
   verify:
     needs: source
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: ubuntu-24.04
     environment: release-verification
     timeout-minutes: 45
     outputs:
-      digest: ${{ steps.archive.outputs.digest }}
+      digest: ${{ needs.source.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -58,9 +67,8 @@ jobs:
       - run: |
           make setup native
           npm ci
-          npx playwright install chromium
+          npx playwright install --with-deps chromium
       - name: Rebuild and verify from clean source
-        id: archive
         env:
           UV_OFFLINE: '1'
           HF_HUB_OFFLINE: '1'
@@ -70,13 +78,26 @@ jobs:
           RELEASE_REF: ${{ github.ref }}
         run: |
           (cd python && uv run --frozen python -m checks.release tag)
-          make release-check
+          make check wasm
+          git diff --exit-code -- web/
+          make parity e2e package
           git diff --exit-code
-          echo "digest=$(shasum -a 256 build/release/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: refs/heads/release-inventory/${{ github.ref_name }}
+          path: build/transfer
+          persist-credentials: false
+      - name: Verify the sealed archives without running transferred binaries
+        env:
+          CHECKSUMS_SHA256: ${{ needs.source.outputs.digest }}
+        run: |
+          mv build/transfer/.git "$RUNNER_TEMP/transfer-git"
+          cd python
+          uv run --offline --frozen python -m checks.release audit
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: verified
-          path: build/release/
+          path: build/transfer/
           if-no-files-found: error
           retention-days: 7
 
@@ -102,8 +123,16 @@ jobs:
           echo "$DIGEST  SHA256SUMS" | sha256sum --check
           sha256sum --check --strict SHA256SUMS
           mapfile -t files < <(cut -c67- SHA256SUMS)
+          source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME"
+          {
+            echo "See the [release notes]($source_url/CHANGELOG.md), [results]($source_url/README.md#measurements) and [installation instructions]($source_url/docs/REPRODUCE.md#installation-and-packaging)."
+            echo
+            echo "Verify SHA256SUMS against the annotated tag before extracting the archives."
+            echo
+            echo "    $DIGEST  SHA256SUMS"
+          } > ../notes.md
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes-file CHANGELOG.md SHA256SUMS "${files[@]}"
+            --title "Tiny JEPA for Push-T $GITHUB_REF_NAME" --notes-file ../notes.md SHA256SUMS "${files[@]}"
           mkdir ../download
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir ../download
           diff -qr . ../download

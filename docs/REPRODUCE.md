@@ -413,7 +413,7 @@ The maintainer must review [all asset decisions](distribution.json),
 including the derived model and task states. Record the approval against
 the exact version or digest. Do not ship the input weights, raw data or
 private checkpoints. Q1 and Q2 in [the delivery RFC](rfcs/RFC-0012-delivery.md#open-questions)
-remain release conditions until reviewed.
+record the two approvals for v1.0.0. Recheck both on any change to the covered assets or host.
 
 ### Release checklist
 
@@ -435,16 +435,17 @@ remain release conditions until reviewed.
    complete records for Q1. In a local version-only rehearsal the native
    library hash changed while all tested plan fields and the module bytes
    stayed equal. Do not copy timing approval across a version change.
-5. Provision a trusted, isolated release runner matching the timing host.
-   Restrict creation, deletion and updates of `v1.*` tags. Require independent
-   approval for the verification, publication and deployment environments.
-   Check the [verification workflow](../.github/workflows/release.yml) has
-   read-only source access and grants publication only to its final job.
-6. Run `make release-check` on the reviewed release commit. With a protected
-   tag pointing to that commit on main history, rehearse verification with
-   `publish` disabled. Compare the manifest against the review and keep the
-   digest of `SHA256SUMS` separately. For manual publication verify the new
-   job's digest before approving its write step. Never move or reuse a tag.
+5. Restrict tag creation to the maintainer and forbid changes and deletion.
+   Keep the timing host off the public job queue. Protect the verification,
+   publication and deployment environments separately. Limit each to the
+   release tag, plus main for withdrawal in the deployment environment.
+   Require maintainer authorization for verification, publication and deployment.
+   Record who authorized the release. Distinguish an owner-operated release
+   from review by a second person.
+6. Follow the [archive handoff](#archive-handoff) to transfer and rehearse
+   the exact files. Compare the two verification results and select `publish`
+   only after review. The [workflow](../.github/workflows/release.yml) grants
+   write access only to the final job. Never move or reuse a tag.
 7. Download to an empty directory. Verify the separately recorded digest,
    check each listed file, replay the installed smoke vector and check the
    model, module and task hashes. Retain the whole site and its checksum
@@ -455,3 +456,125 @@ remain release conditions until reviewed.
    Confirm the full directory and six-task replay. Without a verified prior
    release select `withdraw` on main and confirm a noninteractive page.
    Preserve the affected tag and evidence and follow [private reporting](../SECURITY.md#private-reporting).
+
+### Archive handoff
+
+The reference host and the read-only verification job have different roles.
+The former runs the built native library and compares it with its own
+timing records. The latter rebuilds and tests the source independently,
+then checks the archived library against those records without executing
+foreign code. A check on another platform cannot qualify a timing host.
+
+1. In two clean checkouts of the same reviewed main commit on the authorized
+   machine, run `make release-check`. Run `shasum -a 256 -c SHA256SUMS` in
+   each `build/release` and compare the entire directories. On any failure
+   discard the staging attempt. Verify the nine files against `release.json`
+   and record the digest of `SHA256SUMS` outside the directory.
+2. Transfer only those nine **already approved public files** through a
+   temporary orphan branch `release-inventory/v1.0.0`. Start from an empty
+   directory, copy the nine files, create a root commit without workflows,
+   and push the new branch. No source merge, private input or signing secret
+   crosses this boundary. Treat this branch as untrusted transport.
+3. On the exact source commit create a protected annotated tag with subject
+   `SHA256SUMS <64 lowercase hex digits>`. Use the independently recorded
+   digest. Push only this tag. Re-run `make release-check` from that tag on
+   the reference host and compare the output to the sealed inventory.
+   The tag push also triggers a nonpublishing verification run. Its source
+   job rejects a lightweight tag, incorrect version, unprotected ref,
+   malformed digest or commit outside main history.
+4. The read-only job runs the test suite, rebuilds the module and checks
+   parity, installation and the served page before downloading the transfer.
+   It verifies the tag digest, exact filenames, source references, archive
+   members, notices, controller, module, approved timing series and native
+   library hash. The native CLI is bound by the reviewed archive digest.
+   Rehearse locally by copying the files to an empty `build/transfer` and
+   running `uv run --offline --frozen python -m checks.release audit` in
+   `python/` with `CHECKSUMS_SHA256` set to the independent digest.
+5. For publication dispatch the workflow on that tag with `publish` enabled.
+   It repeats verification and passes only the verified files to the write
+   job. After download and comparison remove the temporary branch if its
+   tip is still the reviewed transfer commit. The protected tag, archived
+   package set and checksums remain available. A later audit uses a fresh
+   download. Changes require a new version.
+
+## Frozen run of 2026-12-28
+
+The [model card](../models/z96_int8.md) covers the frozen controller. Its [registry](../models/z96_int8.json) has SHA-256
+`8b986ef472d0a8c7abed0d839ef2bc413356ee19b342279bbc883585fe936745`.
+The [export settings](../results/runs/9ea045f53ac95a3b8727b79055b3335e257b60188240da3eca411fbe3f6e8775/settings.json)
+used clean revision `1655bc9c3eaad1b2e64191d403fc0127a9271632` following
+the [recorded training run](#recorded-cpu-run). All 12 layers reported
+zero clipped values across 76,103,680 calibration scalars. The largest
+absolute peak was 35.979916 at `pred.fc1`. Calibration covered a fixed
+prefix of training windows. A new observation can still saturate.
+
+Follow the [measurement order](#measurement-order) with the recorded
+source for each command. Commit the graph, registry and 18-vector replay
+set before dev. The 13 previous vectors stayed unchanged. Replaying dev
+serially and with four workers in reversed submission order agreed on
+all outcomes and 356 plan hashes. After dev, `make freeze` bound the
+graph `bed90a3f5b499cc278138cc8852e937cd0043f68ed504d3ffbb28c7168cf8772`
+to [one policy](../models/gate.json) at
+`8458ec1ec5616ee199ac19a191de869d12f58be6`. The policy preceded all
+five official and test runs below. No new test outcome informed selection
+or a change to the solver. Each SHA-256 below covers the complete file
+including its embedded manifest and timings. A replay will have new
+timestamps and timings.
+
+| Record | Solved | Clean source | Record SHA-256 |
+| --- | ---: | --- | --- |
+| [dev/z96_int8](../results/dev/z96_int8.json) | 61/200 | `ba942106290b7fcb499c48b28d509201fe5000d2` | `ea6ed65949a3b95a5433978e35bc12bb7b50f4028fc7f4e8a0bd5ef797d6c5fb` |
+| [official/teacher](../results/official/teacher.json) | 46/50 | `32ca69e9291c60a58b726c70b294b0d6c2d036aa` | `870eb4109a7c897eb9068efda19e00a28219f97fb7c5af5ba9ced0821cd7d2bb` |
+| [official/no-op](../results/official/no-op.json) | 0/50 | `d03656709143be3f4f25333cba537f23753ec8b4` | `dd4ecd925fb103ce88efdbd194cce75c99a10b7d64317d567685e898e8773e33` |
+| [official/z96_int8](../results/official/z96_int8.json) | 27/50 | `d6a33e2f4789bc88b94c4ab9705cc28d30fc0fc8` | `e19c67e3d32b0c6fd5f5c058e8a25fed035bbc16e4c2f9e4b457bea488e0367e` |
+| [test/no-op](../results/test/no-op.json) | 0/500 | `8a59fb55983e1a8f1ee2523d2ce2f7b0a95c36c1` | `f2150c3f315fc71fc6afc1a2e30946a1aefe1ea60a5c85dc4dad93e55c99d29c` |
+| [test/z96_int8](../results/test/z96_int8.json) | 211/500 | `9b2126d09b3a2482764a4ce4f9d5f4926cc0940f` | `d00ffcc26bd2353066c2a5be8a12a6f83c3007ad58f0d436c8c887c7636b5b6f` |
+
+The three official runs share [50 ordered tasks](../results/official/tasks.json).
+Forty-four share a demonstration with training. The two test records use
+the same [500 ordered tasks](../results/test/tasks.json) from 19 demonstrations
+excluded from training. The original demonstration page already exposed 50 of
+these states. This limits the meaning of a held-out result. See the
+[measured table](../README.md#measurements) for uncertainty and the
+[decision](results/decision.json) for the frozen thresholds.
+
+### Local replay and timing record
+
+The v1 [bundle](../web/bundle.json) has SHA-256
+`457ed546fa79ddef34a38acb2837aaff322910792f9f72a588d40d37003e7efc`.
+The 115,716-byte module has SHA-256
+`e879024a839092891d885ab0a73372ee11f07d0fa118196e63f8c565caa2d36b`.
+It uses the frozen graph. Its status is `released`.
+After `make serve`, run `await window.jepaDemo.benchmark(50)` in the
+local page console when ready. The 50 task IDs, 82 plan hashes in order
+and 19 local successes agreed with a separate native replay. For that
+comparison, load the same rows into `NativeSim`, render the goal once
+and the current state at each replan, and pass the frames to `NativeModel`
+with seed `(42 << 40) ^ (id << 8) ^ replan`. Apply up to 25 actions per
+plan, checking success after each step. Stop on success or after two
+plans. These local rollouts use a different simulator from the scorecard.
+
+### Release timing and identity
+
+[Final timings](timings/summary.json) come from `make bench` on clean
+revision `7d9d6f39678d9eb311ec51a781b1dc287d162a58`. The 16-core
+arm64 host with 48 GiB of RAM used AC power and reported no thermal
+warning. Each of four independent processes used three warmups and
+20 measured plans. All four passed on the first attempt. The table
+rounds after the comparisons in the [budget](spec/08-performance-budget.md#qualification).
+
+| Model and runtime | Median ms | p95 ms | Plans/s | Peak bytes | Scope |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Control native](timings/1/control-native.json) | 126.17 | 129.39 | 7.92 | 40,157,184 | Process RSS |
+| [Control module](timings/1/control-wasm.json) | 367.46 | 373.84 | 2.72 | 2,359,296 | Linear memory |
+| [Student native](timings/1/model-native.json) | 127.82 | 128.86 | 7.81 | 40,894,464 | Process RSS |
+| [Student module](timings/1/model-wasm.json) | 374.48 | 377.28 | 2.67 | 2,359,296 | Linear memory |
+
+The [review](timing-review.json) covers the release runtime from
+`7da5bf80aab6e5a17765054ad801a0696d7b1762`. The native library SHA-256 is
+`a0097db52d0e7f6fd41e1014fd806cda68e963933212c59cc1ff4ca77ba7f397`.
+The [earlier measurements](timings-candidate/summary.json) used runtime
+`df964746c5ec9d73fd3e6891c7e8ad18bb9b9056`, also used to score the
+student. The package version changed the native digest. The module
+bytes and all 18 golden plans stayed equal. The [release checklist](#release-checklist)
+requires a fresh paired run on any change to the runtime or measurement host.
