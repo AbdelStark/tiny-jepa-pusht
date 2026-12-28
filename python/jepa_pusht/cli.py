@@ -115,7 +115,13 @@ def _result_path(system: str, tasks: str, label: str) -> Path:
 
 
 def cmd_eval(args) -> None:
-    from jepa_pusht.evaluate import ConstantPolicy, StudentPolicy, evaluate, teacher_policy
+    from jepa_pusht.evaluate import (
+        ConstantPolicy,
+        ReplayPolicy,
+        StudentPolicy,
+        evaluate,
+        teacher_policy,
+    )  # fmt: skip
 
     data = _data(args)
     tasks = TASKS[args.tasks](data, args.n)
@@ -124,6 +130,8 @@ def cmd_eval(args) -> None:
         policy = teacher_policy(args.work / "teacher", data, seed=args.seed)
     elif args.system == "no-op":
         policy = ConstantPolicy()
+    elif args.system == "replay":
+        policy = ReplayPolicy(data, tasks)
     else:
         file = load(MODELS / f"{args.system}.jepa")
         if args.no_proposal:
@@ -141,6 +149,19 @@ def cmd_eval(args) -> None:
     write_json(
         _result_path(args.system, args.tasks, args.label),
         {"system": args.system, **settings, **report, "manifest": manifest()},
+    )
+
+
+def cmd_eval_port(args) -> None:
+    """Run a model in the browser demo's simulator, on dev tasks."""
+    from jepa_pusht.evaluate import evaluate_port
+
+    file, data = load(MODELS / f"{args.system}.jepa"), _data(args)
+    report = evaluate_port(file, data, TASKS["dev"](data, None))
+    print({k: v for k, v in report.items() if k != "outcomes"})
+    record = {"system": args.system, "model_sha256": sha256_bytes(file.raw), **report}
+    write_json(
+        _result_path(args.system, "dev", "rust-simulator"), {**record, "manifest": manifest()}
     )
 
 
@@ -247,7 +268,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("name")
     p.add_argument("--cem", type=int, nargs=3, default=(300, 30, 30), metavar=("N", "K", "ITERS"))
     p = stage("eval", cmd_eval)
-    p.add_argument("system", help="a model name, 'teacher' or 'no-op'")
+    p.add_argument("system", help="a model name, 'teacher', 'no-op' or 'replay'")
     p.add_argument("--tasks", choices=TASKS, default="official")
     p.add_argument("--n", type=int)
     p.add_argument("--cem", type=int, nargs="+", help="samples elites iters [init_std]")
@@ -256,6 +277,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--label", default="", help="suffix for the result file")
+    p = stage("eval-port", cmd_eval_port)
+    p.add_argument("system")
     stage("gate", cmd_gate)
     p = stage("report", cmd_report)
     p.add_argument("--check", action="store_true", help="fail if the README is out of date")

@@ -1,0 +1,7 @@
+{
+  "model": "base_int8",
+  "tasks": "test",
+  "max_bytes": 300000,
+  "min_n": 500,
+  "min_wilson_low": 0.7
+}

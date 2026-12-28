@@ -128,6 +128,7 @@ class NativeSim:
         lib.sim_get_state.argtypes, lib.sim_get_state.restype = [ptr, ptr], None
         lib.sim_step.argtypes, lib.sim_step.restype = [ptr, ct.c_double, ct.c_double], None
         lib.sim_render.argtypes, lib.sim_render.restype = [ptr, ct.c_size_t, ptr], None
+        lib.sim_success.argtypes, lib.sim_success.restype = [ptr, ptr], ct.c_int32
         self._sim = lib.sim_new()
 
     def __del__(self) -> None:
@@ -146,6 +147,10 @@ class NativeSim:
         out = np.zeros(7)
         self._lib.sim_get_state(self._sim, out.ctypes.data)
         return out
+
+    def reached(self, goal: np.ndarray) -> bool:
+        goal, state = np.ascontiguousarray(goal, np.float64), self.state
+        return self._lib.sim_success(state.ctypes.data, goal.ctypes.data) == 1
 
     def render(self, state: np.ndarray, size: int) -> np.ndarray:
         state = np.ascontiguousarray(state, np.float64)

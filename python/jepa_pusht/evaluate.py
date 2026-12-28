@@ -139,6 +139,20 @@ class ConstantPolicy:
         return np.zeros((self.n, 2), np.float32)
 
 
+class ReplayPolicy(ConstantPolicy):
+    """Replays the recorded actions: an upper reference and a check of the evaluator."""
+
+    def __init__(self, data: ExpertData, episodes: Episodes) -> None:
+        self.data, self.rows, self.t = data, data.offset[episodes.episode] + episodes.start, 0
+
+    def get_action(self, info: dict, **_) -> np.ndarray:
+        # The recorded plan is GOAL_OFFSET steps long; afterwards the pusher holds still.
+        done = self.t >= GOAL_OFFSET
+        action = self.data.action[self.rows + min(self.t, GOAL_OFFSET - 1)]
+        self.t += 1
+        return np.zeros_like(action) if done else action
+
+
 def teacher_policy(teacher_dir, data: ExpertData, seed: int = CEM_SEED):
     """LeWM with the upstream CEM solver and policy classes, in bf16 on the CPU."""
     from stable_worldmodel.policy import PlanConfig, WorldModelPolicy
@@ -218,3 +232,40 @@ def evaluate(policy, data: ExpertData, episodes: Episodes) -> dict:
         report["plan_ms_median"] = float(np.median(policy.plan_ms))
     report["outcomes"] = "".join("1" if o else "0" for o in outcome)
     return report
+
+
+def evaluate_port(file: JepaFile, data: ExpertData, episodes: Episodes, workers: int = 4) -> dict:
+    """The browser demo's closed loop: the same planner in the Rust simulator port.
+
+    Used only to check that the port gives the same success rate as the official simulator.
+    """
+    from jepa_pusht.native import NativeModel, NativeSim
+
+    model, size = NativeModel(file), file.header.img_size
+    span = file.header.action_span
+
+    def run(i: int) -> bool:
+        sim, rest = NativeSim(), None
+        at = data.offset[episodes.episode[i]] + episodes.start[i]
+        start, goal = (data.state[r].astype(np.float64) for r in (at, at + GOAL_OFFSET))
+        task = int(episodes.episode[i]) * 1000 + int(episodes.start[i])
+        sim.set_state(start)
+        frame, target = sim.render(start, size), sim.render(goal, size)
+        for replan in range(EVAL_BUDGET // ACTION_BLOCK):
+            seed = (CEM_SEED << 40) ^ (task << 8) ^ replan
+            plan, actions = model.plan(frame, target, seed, warm=rest)
+            rest = plan.actions[span:] if len(plan.actions) > span else None
+            for action in actions[:ACTION_BLOCK]:
+                sim.step(action)
+                if sim.reached(goal):
+                    return True
+            frame = sim.render(sim.state, size)
+        return False
+
+    with ThreadPoolExecutor(workers) as pool:
+        outcome = np.array(list(pool.map(run, range(len(episodes)))))
+    return {
+        "tasks": episodes.name,
+        **summarize(outcome),
+        "outcomes": "".join("1" if o else "0" for o in outcome),
+    }

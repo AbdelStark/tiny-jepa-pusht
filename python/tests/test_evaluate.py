@@ -2,20 +2,9 @@ import numpy as np
 import pytest
 
 from jepa_pusht.data import Episodes
-from jepa_pusht.evaluate import ConstantPolicy, StudentPolicy, evaluate
+from jepa_pusht.evaluate import ReplayPolicy, StudentPolicy, evaluate
 from jepa_pusht.metrics import mcnemar_exact, summarize, wilson_interval
 from tests.conftest import export_random
-
-
-class ReplayPolicy(ConstantPolicy):
-    """Replays the recorded actions."""
-
-    def __init__(self, data, episodes):
-        self.data, self.rows, self.t = data, data.offset[episodes.episode] + episodes.start, 0
-
-    def get_action(self, info, **_):
-        self.t += 1
-        return self.data.action[self.rows + self.t - 1]
 
 
 @pytest.fixture

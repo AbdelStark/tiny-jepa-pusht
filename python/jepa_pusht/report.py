@@ -17,22 +17,26 @@ from jepa_pusht.spec import TEACHER_BYTES
 
 README = REPO / "README.md"
 FIGURES = REPO / "docs" / "figures"
-MAIN = "z96_int8"
+MAIN = "base_int8"
 
 SYSTEMS = [
     ("LeWM teacher, upstream planner", "teacher"),
-    ("**Student, int8**", MAIN),
-    ("Student, int4", "z96_int4"),
-    ("No-op", "no-op"),
+    ("**Student, base int8**", MAIN),
+    ("Student, base int4", "base_int4"),
+    ("Student, small int8", "small_int8"),
+    ("Student, base int8, LeWM schedule", f"{MAIN}-open-loop"),
+    ("Do nothing", "no-op"),
+    ("Replay the recorded human actions", "replay"),
 ]
+# (change, variant, what it is compared with)
 ABLATIONS = [
-    ("Shipped configuration", MAIN),
-    ("int4 weights", "z96_int4"),
-    ("No symmetry augmentation", f"{MAIN}_expert_only"),
-    ("No teacher (JEPA from scratch)", f"{MAIN}_no_teacher"),
-    ("No proposal network", f"{MAIN}-no-proposal"),
-    ("Proposal network alone, no search", f"{MAIN}-proposal-only"),
-    ("Replan every 5 steps instead of 25", f"{MAIN}-replan-5"),
+    ("Drop symmetry augmentation", "small_int8_expert_only", "small_int8"),
+    ("Drop the teacher, train from scratch", "small_int8_no_teacher", "small_int8"),
+    ("Small network instead of base", "small_int8", MAIN),
+    ("int4 weights instead of int8", "base_int4", MAIN),
+    ("Plan once per 25 steps, as LeWM does", f"{MAIN}-open-loop", MAIN),
+    ("Drop the proposal network", f"{MAIN}-no-proposal", MAIN),
+    ("Proposal network only, no search", f"{MAIN}-proposal-only", MAIN),
 ]
 
 
@@ -42,6 +46,7 @@ def result(tasks: str, name: str) -> dict | None:
 
 
 def model_bytes(name: str) -> int | None:
+    name = name.split("-")[0]
     if name == "teacher":
         return TEACHER_BYTES
     path = REPO / "models" / f"{name}.json"
@@ -95,15 +100,16 @@ def results_block() -> str:
 
 
 def ablations_block() -> str:
-    base = result("test", MAIN)
     rows = []
-    for label, name in ABLATIONS:
-        if (r := result("test", name)) is None:
+    for change, name, baseline in ABLATIONS:
+        variant, base = result("test", name), result("test", baseline)
+        if variant is None or base is None:
             continue
-        lost, gained, p = paired(base, r)
-        change = "" if name == MAIN else f"+{gained} / −{lost}"
-        rows.append([label, success(r), change, "" if name == MAIN else f"{p:.2g}"])
-    return table(["Variant", "Held-out demos", "Tasks gained / lost", "McNemar p"], rows)
+        lost, gained, p = paired(base, variant)
+        before, after = (f"{100 * r['success_rate']:.0f}%" for r in (base, variant))
+        rows.append([change, before, after, f"+{gained} / −{lost}",
+                     "< 0.001" if p < 0.001 else f"{p:.2g}"])  # fmt: skip
+    return table(["Change", "Before", "After", "Tasks gained / lost", "p"], rows)
 
 
 def budget_points() -> list[dict]:

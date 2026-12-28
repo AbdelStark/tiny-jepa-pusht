@@ -1,0 +1,50 @@
+{
+  "system": "base_int8",
+  "model_sha256": "adcc86e543233f4175c432aa2354a566697d6628b5aaf14c37510c990c61f780",
+  "cem": {
+    "samples": 300,
+    "elites": 30,
+    "iters": 30,
+    "init_std": 8192,
+    "min_std": 1
+  },
+  "proposal": true,
+  "execute_blocks": 1,
+  "seed": 42,
+  "tasks": "dev-seed42",
+  "n": 200,
+  "successes": 148,
+  "success_rate": 0.74,
+  "wilson_95": [
+    0.6750925434347003,
+    0.7958616997641975
+  ],
+  "wall_seconds": 132.30516958236694,
+  "plan_ms_median": 335.5199950001406,
+  "outcomes": "11111101111011101011111110111110101110011111101111111111001011111011111101011101101011011101010101010101111111110110111010011010111111011101111111101011110011000010111111111101101011101111111110010111",
+  "manifest": {
+    "created": "2026-12-28T10:34:58+00:00",
+    "git": {
+      "commit": "c3112fca8843eb07227df0e53f0edaa3421c21b0",
+      "dirty": true
+    },
+    "python": "3.12.3",
+    "packages": {
+      "torch": "2.16.0+cpu",
+      "numpy": "2.5.5",
+      "transformers": "4.57.6",
+      "stable-worldmodel": "0.1.1",
+      "pymunk": "7.4.0",
+      "pygame": "2.6.1"
+    },
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz (4 vCPU)",
+    "data": {
+      "repo": "JU9999/lewm_pusht_64px",
+      "revision": "038d29b9b493319e094b16a65bda0340f8032201"
+    },
+    "teacher": {
+      "repo": "quentinll/lewm-pusht",
+      "revision": "22b330c28c27ead4bfd1888615af1340e3fe9052"
+    }
+  }
+}

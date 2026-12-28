@@ -1,0 +1,84 @@
+{
+  "file": "base_int8.jepa",
+  "sha256": "54c4c39630829ad0b9971b04cd8ef116cffbce04dec18e1e7017a63823766f99",
+  "bytes": {
+    "total": 287392,
+    "header": 128,
+    "directory": 2688,
+    "weights": 276448,
+    "biases": 4040,
+    "requantization": 4088
+  },
+  "bits": 8,
+  "cem": {
+    "samples": 64,
+    "elites": 8,
+    "iters": 3,
+    "init_std": 8192,
+    "min_std": 1
+  },
+  "dev_metrics": {
+    "dev_enc": 0.08940380811691284,
+    "dev_dyn_1": 0.12305636703968048,
+    "dev_dyn_3": 0.2249845713376999,
+    "dev_dyn_5": 0.34318825602531433,
+    "dev_copy_5": 1.3439652919769287,
+    "dev_prop": 0.6245108842849731
+  },
+  "training": {
+    "created": "2026-12-28T09:32:51+00:00",
+    "git": {
+      "commit": "05a43d2ebf055803c62d81d9aeaf22801de73266",
+      "dirty": true
+    },
+    "python": "3.12.3",
+    "packages": {
+      "torch": "2.16.0+cpu",
+      "numpy": "2.5.5",
+      "transformers": "4.57.6",
+      "stable-worldmodel": "0.1.1",
+      "pymunk": "7.4.0",
+      "pygame": "2.6.1"
+    },
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz (4 vCPU)",
+    "data": {
+      "repo": "JU9999/lewm_pusht_64px",
+      "revision": "038d29b9b493319e094b16a65bda0340f8032201"
+    },
+    "teacher": {
+      "repo": "quentinll/lewm-pusht",
+      "revision": "22b330c28c27ead4bfd1888615af1340e3fe9052"
+    },
+    "config": {
+      "name": "base_int8",
+      "student": {
+        "latent_dim": 96,
+        "channels": [
+          32,
+          48,
+          64,
+          48
+        ],
+        "pred_hidden": 256,
+        "prop_hidden": 64
+      },
+      "bits": 8,
+      "target": "teacher",
+      "steps": 20000,
+      "qat_steps": 1500,
+      "batch_windows": 64,
+      "extra_frames": 256,
+      "lr": 0.002,
+      "qat_lr": 0.0002,
+      "weight_decay": 0.0001,
+      "sigreg_weight": 0.09,
+      "seed": 0,
+      "expert_shards": 36,
+      "augmented_shards": 36,
+      "init_from": ""
+    },
+    "expert_shards": 36,
+    "augmented_shards": 36,
+    "frames": 455862
+  }
+}
