@@ -90,7 +90,7 @@ caption { text-align: left; color: var(--muted); font-size: 13px; margin-bottom:
 table { width: 100%; }
 tbody tr { border-top: 1px solid var(--rule); }
 .hash { border-top: 1px solid var(--rule); padding-top: 14px; font-weight: 600; }
-.hash code { display: block; min-height: 2.8em; margin-top: 4px; font-weight: 400; }
+.hash code { display: block; max-width: 32ch; min-height: 2.8em; margin-top: 4px; font-weight: 400; }
 #retry { border-color: var(--imagined); color: var(--imagined); }
 @media (max-width: 740px) {
   body { padding: 20px 14px; }
@@ -104,7 +104,6 @@ tbody tr { border-top: 1px solid var(--rule); }
   .views dl { display: flex; flex-wrap: wrap; gap: 8px 18px; }
   button { padding: 8px 11px; font-size: 14px; min-height: 44px; }
   button.primary { min-width: 66px; }
-  #chart text { font-size: 15px; }
   th, td { padding-right: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
