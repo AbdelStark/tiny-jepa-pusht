@@ -137,6 +137,9 @@ def sources(root):
 
     notices = {n: get(n) for n in LICENSES}
     files = [f"jepa_pusht/{m}.py" for m in PYTHON] + [
+        "jepa_pusht/labels.pyi",
+        "jepa_pusht/render.pyi",
+        "jepa_pusht/teacher.pyi",
         "jepa_pusht/py.typed",
         "README.md",
         "pyproject.toml",

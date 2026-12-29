@@ -69,9 +69,10 @@ This keeps the measured dependency bytes fixed across a release bump.
 | `imageio==2.37.2`, `shapely==2.1.2` | required visual-wrapper and geometry imports missing from the starting lock. [Isolated check](11-baseline.md#environment) confirms the pair. |
 | `matplotlib>=3.9` | offline report figure with a noninteractive backend |
 | `pyyaml==6.0.5` in the locked environment | Read citation and workflow metadata during offline verification without executing document tags. |
-| `pytest>=8`, `ruff>=0.12`, `mypy>=1.14,<2` | test discovery, existing lint rules and strict checks on supported public modules |
+| `pytest>=8`, `ruff>=0.12`, `mypy>=1.14,<2` | test discovery, lint rules, strict package types and runtime comparison of the three source-pinned interfaces |
 | Rust toolchain `1.99.1`, edition 2021, `sha2>=0.10,<0.11` without defaults | locked builds, slice chunk API, native and `wasm32-unknown-unknown` target, digest implementation shared by targets |
-| Node `22.x` for CI, npm `10.x` with lock format 3, `playwright==1.63.0` and its matching Chromium build | native ES modules, BigInt, consistent browser tests. The page has no third-party JS dependency. |
+| Node `22.24.0` for CI, npm `10.x` with lock format 3, `playwright==1.63.0` and its matching Chromium build | native ES modules, BigInt, consistent browser tests. The page has no third-party JS dependency. |
+| `@biomejs/biome@2.6.12` | Format and lint browser and test JavaScript offline. Use the separate [development lock](../../tools/package-lock.json) so the checker never enters a measured environment or the site. |
 | POSIX build host, Bash `>=3.2`, Make `>=3.81`, Git `>=2.30`, jq `>=1.6` | recipe shell, existing make expressions, source provenance and JSON rule checks in the release job and its tests |
 
 Pin reusable CI steps by immutable commit matching the existing interface

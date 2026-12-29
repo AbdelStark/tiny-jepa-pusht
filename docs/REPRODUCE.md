@@ -14,16 +14,20 @@ Use a full source clone with history. Source and freeze records refer to
 commits. A shallow clone or a flattened history can invalidate evidence.
 Use a POSIX host with a C11 compiler, jq 1.6 or later and the [pinned tools and builds](spec/09-release-and-versioning.md#dependency-contract).
 The reference interpreter is Python 3.12.16 with uv 0.14.0. Use the root
-toolchain file, Node 22 and npm 10. Run commands from the root unless shown
+toolchain file, Node 22.24.0 from `.nvmrc` and npm 10. Run commands from the root unless shown
 otherwise. These setup commands need network access on an empty machine.
 
 ```sh
 make help
 make setup native
 cd rust && cargo fetch --locked && cd ..
-npm ci
 npx playwright install chromium
 ```
+
+Setup installs the browser driver from the root lock and the JavaScript
+checker from the separate `tools/` lock. The latter stays outside the three
+measurement locks. For Python and native work alone, `make setup-core native`
+omits both JavaScript installations.
 
 On Linux, use `npx playwright install --with-deps chromium` on a provisioned
 runner with access to system packages. Install the matching browser before
@@ -35,12 +39,14 @@ To test another supported interpreter, select `UV_PYTHON=3.11` or
 
 ```sh
 export UV_OFFLINE=1 CARGO_NET_OFFLINE=true HF_HUB_OFFLINE=1
-make check
-make wasm
-make parity e2e
-make docs
+make review
 git diff --exit-code
 ```
+
+Use `make check` for routine edits. The complete `make review` runs those
+checks, rebuilds the module, rejects a web diff, repeats parity, drives both
+pages and verifies the archives. The hosted jobs split the same targets by
+language and add the interpreter matrix and repository metadata checks.
 
 Review first checks the committed module. A rebuild uses the pinned
 toolchain, release profile, SIMD and stripped symbols. A changed local compiler output must

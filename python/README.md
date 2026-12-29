@@ -5,7 +5,7 @@ projection, student training, integer export, reference planner, native
 bindings and closed-loop evaluation for Tiny JEPA for Push-T.
 
 Use Python 3.11 through 3.13. The reference checkout selects 3.12.16.
-Run `make setup native` at the repository root and `uv run --frozen jepa-pusht --help`
+Run `make setup-core native` at the repository root and `uv run --frozen jepa-pusht --help`
 in `python/`. The [raw-frame example](../docs/spec/02-public-api.md#minimal-replay)
 checks the 24,248-byte synthetic fixture. It needs no research inputs.
 

@@ -42,7 +42,7 @@ class RenderedDataset:
     column_names = ["pixels", "state", "action", "proprio"]
 
     def __init__(self, data: ExpertData) -> None:
-        self.data, self.env = data, make_env()  # type: ignore[no-untyped-call]
+        self.data, self.env = data, make_env()
 
     def load_chunk(
         self, episodes: np.ndarray, starts: np.ndarray, ends: np.ndarray
@@ -183,7 +183,7 @@ def teacher_policy(teacher_dir: Path, data: ExpertData, seed: int = CEM_SEED) ->
     class Bf16(torch.nn.Module):
         def __init__(self) -> None:
             super().__init__()
-            self.model: Any = model
+            self.model = model
 
         @torch.inference_mode()
         def get_cost(self, info: Any, candidates: torch.Tensor) -> torch.Tensor:

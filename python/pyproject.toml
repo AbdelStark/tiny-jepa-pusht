@@ -52,3 +52,9 @@ torchvision = { index = "pytorch-cpu" }
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
+
+[tool.mypy]
+strict = true
+# Check the installable library and its public usage example. The other
+# checks/ scripts are research and release drivers exercised by integration tests.
+files = ["jepa_pusht", "checks/public_api.py"]

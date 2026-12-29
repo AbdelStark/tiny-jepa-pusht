@@ -12,7 +12,8 @@ first. Default tests must then run without credentials, network or GPU.
 | Pure | `make test-rust` and `make test-python` | Scalar oracles, malformed records, tiny simulated dataset, native round trips, training and metric tests. A missing library fails the job. |
 | Contract | `make parity` | Read-only golden checks on both models and independent cross-engine vectors. Repeat after `make wasm`. |
 | Integration | `make check` | Locked dependencies, lint, formatting, public types, unit and fixture pipeline, parity, docs and fixture gate/report checks. Verify real records when present. |
-| Browser | `npm ci` during provisioning, then `make e2e` | Real served page, six task outcomes and every digest, input, failure, cancellation and keyboard flows. Test the comparison filters, trace integrity, mobile widths and all 50 replay pairs. |
+| Browser | `make setup` and browser installation during provisioning, then `make e2e` | Real served page, six task outcomes and every digest, input, failure, cancellation and keyboard flows. Test the comparison filters, trace integrity, mobile widths and all 50 replay pairs. |
+| Full local review | `make review` | Integration checks, a clean rebuild of the browser module, parity on rebuilt bytes, served pages and installed archive checks. |
 | Research | [reproduction sequence](../rfcs/RFC-0011-release-evidence.md#measurement-order) | Verified inputs, accepted run records, reviewed candidate and paired results. Explicit opt-in only. |
 | Release | `make release-check` | Complete real gate, read-only report, clean package install, fresh module parity, browser, rights and performance reports. Missing evidence always fails. |
 

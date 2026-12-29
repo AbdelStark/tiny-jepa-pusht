@@ -1,0 +1,7 @@
+{
+  "name": "pusht-source-checks",
+  "private": true,
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12"
+  }
+}

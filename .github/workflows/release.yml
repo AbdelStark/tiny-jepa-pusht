@@ -98,11 +98,10 @@ jobs:
           enable-cache: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22.24.0'
+          node-version-file: .nvmrc
           package-manager-cache: false
       - run: |
           make setup native
-          npm ci
           npx playwright install --with-deps chromium
       - name: Rebuild and verify from clean source
         env:
@@ -114,9 +113,7 @@ jobs:
           RELEASE_REF: refs/tags/${{ env.TAG_NAME }}
         run: |
           (cd python && uv run --frozen python -m checks.release tag)
-          make check wasm
-          git diff --exit-code -- web/
-          make parity e2e package
+          make review
           git diff --exit-code
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

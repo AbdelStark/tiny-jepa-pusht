@@ -1,4 +1,4 @@
-# Every step of the project. `make help` lists the targets.
+# Run `make check` for routine review or `make review` for all local CI checks.
 .DEFAULT_GOAL := help
 SHELL := bash
 RUN := cd python && uv run --frozen
@@ -8,13 +8,18 @@ demo: MODEL = z96_motion
 TASKS ?= official
 WASM := rust/target/wasm32-unknown-unknown/release/jepa_pusht.wasm
 
-.PHONY: help setup native wasm lint types abi test test-python test-rust parity e2e evidence check bench docs package release-check \
+.PHONY: help setup setup-core native wasm lint lint-python lint-rust lint-web types abi test test-python test-rust \
+        parity e2e evidence check review bench docs package release-check \
         data labels train export eval freeze adapt replay-motion screen-motion demo gate report serve
 
 help: ## List targets
 	@grep -hE '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
 
-setup: ## Install the Python environment and the WASM target
+setup: setup-core ## Provision the core, browser tests and isolated source checker
+	npm ci
+	npm ci --prefix tools --ignore-scripts
+
+setup-core: ## Install the Python environment and the WASM target
 	@echo 'Reference: Python 3.12.16, uv 0.14.0 and the pinned Rust toolchain'
 	cd python && uv lock --check && uv sync --frozen
 	cd python && uv run --frozen python -c "import imageio.v3, shapely.geometry, pygame, pymunk, cv2, torch, transformers"
@@ -33,13 +38,21 @@ wasm: ## Build the browser runtime into web/
 	cd rust && RUSTFLAGS="-C target-feature=+simd128 -C strip=symbols" cargo build --release --locked --lib --target wasm32-unknown-unknown
 	$(RUN) python checks/web_bundle.py --module ../$(WASM)
 
-lint: ## Ruff, rustfmt and clippy
+lint: lint-python lint-rust lint-web ## Check formatting and lint all three languages
+
+lint-python: ## Check Python sources and stubs
 	$(RUN) ruff check .
 	$(RUN) ruff format --check .
+
+lint-rust: ## Check native formatting and compile all targets with warnings denied
 	cd rust && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
 
-types: ## Strict public signatures and evidence record types
-	$(RUN) mypy --strict --follow-imports=silent jepa_pusht/{errors,format,provenance,fixedpoint,prng,integer,spec,native,pipeline,records,data,registry,metrics,evaluate,results,gate,report,fixtures,bundle,distribution,motion}.py checks/public_api.py
+lint-web: ## Check browser and test JavaScript without downloading tools
+	tools/node_modules/.bin/biome ci --error-on-warnings web tests
+
+types: ## Strict package and public example types, plus producer interface checks
+	$(RUN) mypy
+	$(RUN) stubtest --mypy-config-file pyproject.toml jepa_pusht.{labels,render,teacher}
 
 abi: native ## Compile, link and execute the public C interface
 	mkdir -p build
@@ -78,10 +91,12 @@ docs: native ## Check local links and replay the documented example into build/d
 package: native docs evidence ## Stage and test archives without publishing
 	$(RUN) python -m checks.package
 
-release-check: check ## Require approved release assets, measurements and installed replay
+review: check ## Rebuild the module, replay both pages and verify local archives
 	$(MAKE) wasm
 	git diff --exit-code -- web/
 	$(MAKE) parity e2e package
+
+release-check: review ## Require approved release assets, measurements and installed replay
 	$(RUN) python -m checks.release
 
 check: lint types test parity docs evidence ## Offline development checks (release evidence has a separate gate)

@@ -311,7 +311,8 @@ def sigreg(z: torch.Tensor, projections: int = 512, knots: int = 17) -> torch.Te
     phi = torch.exp(-t.square() / 2)
     x = (z @ directions).unsqueeze(-1) * t
     error = (x.cos().mean(0) - phi).square() + x.sin().mean(0).square()
-    return (error @ (weights * phi)).mean() * z.shape[0]
+    penalty: torch.Tensor = (error @ (weights * phi)).mean() * z.shape[0]
+    return penalty
 
 
 @torch.inference_mode()
@@ -494,7 +495,7 @@ def _fit(
             loss = torch.stack(list(parts.values())).sum()
             if not torch.isfinite(loss):
                 fail("E_NUMERIC", name)
-            loss.backward()
+            loss.backward()  # type: ignore[no-untyped-call]  # Tensor.backward lacks a return annotation.
             try:
                 norm = torch.nn.utils.clip_grad_norm_(
                     student.parameters(), 1.0, error_if_nonfinite=True
