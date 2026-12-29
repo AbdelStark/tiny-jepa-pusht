@@ -1,0 +1,5 @@
+{
+  "files": { "includes": ["web/*.js", "tests/*.mjs", "tests/*.cjs"] },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
+  "javascript": { "formatter": { "arrowParentheses": "asNeeded", "trailingCommas": "es5" } }
+}

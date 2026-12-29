@@ -39,21 +39,23 @@ compiler target and the locked test browser before offline checks. The
 root `make setup` must explain the reference setup and fail on an unsupported
 interpreter. `make help` lists actual targets and required inputs.
 Keep `uv lock --check`, `uv sync --frozen`, `cargo ... --locked` and
-`npm ci`. Verify imports, help and public replay from a clean wheel
+`npm ci`. Install the source checker with `npm ci --prefix tools --ignore-scripts`.
+Both npm installations belong to `make setup`. Verify imports, help and public replay from a clean wheel
 installation and a source checkout. Record native library location, version
 and digest without guessing the path relative to installed packages.
 
 ### Review gates
 
 ```text
-make lint           -> Python lint and format, native format and release clippy
-make types          -> strict public Python contracts
+make lint           -> Python, native and JavaScript formatting and lint
+make types          -> strict package types, usage example and runtime stub checks
 make test           -> test-python and test-rust
 make parity         -> read-only comparisons on current module
 make wasm           -> release module build with +simd128
 make e2e            -> served page and failure cases
 make docs           -> checked local document index and executable examples
 make check          -> lint, types, test, parity, docs and fixture evidence checks
+make review         -> check, clean module rebuild, repeat parity, e2e and packages
 make bench          -> isolated native and module timing records
 make package        -> source archive, wheel, crate and tested binary bundle
 make release-check  -> full checks including reviewed evidence and staged artifacts
@@ -64,8 +66,13 @@ native and browser jobs. Pin step revisions, select explicit versions,
 set read-only permissions, no persisted checkout credentials, 30 min
 timeouts per review job, cache keys by OS and lock digest and cancellation
 of superseded runs. Never promote untrusted caches into a release.
-Format and lint the source tree, type check supported Python signatures
-including validation/records with strict settings, and run offline tests.
+Format and lint the source tree, check the Python package and public example
+with strict settings, and run offline tests. Shard receipts hash the source of
+`labels.py`, `render.py` and `teacher.py`. Ship their type interfaces in
+adjacent `.pyi` files and compare the signatures with the live modules.
+The interface check cannot inspect those modules' function bodies. Exercise them
+with the label and rendering tests. Changing a producer still requires fresh
+shards under [the label contract](RFC-0002-teacher-labels.md#proposed-design).
 Check the committed browser module before compiling a fresh one. Compare
 both to the same fixed vectors and exercise the real page. A changed
 generated asset must have its input diff and a clean regeneration check.

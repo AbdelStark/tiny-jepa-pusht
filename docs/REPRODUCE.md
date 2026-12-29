@@ -6,20 +6,28 @@ can pass routine review. Its demo and test graphs carry no scientific claim.
 
 ## Provisioning
 
+Read the [dependency advisory and isolation guidance](../SECURITY.md#research-dependencies)
+before installing the measured environment. The local browser demonstration
+only needs Python 3 to serve the files in `web/`.
+
 Use a full source clone with history. Source and freeze records refer to
 commits. A shallow clone or a flattened history can invalidate evidence.
 Use a POSIX host with a C11 compiler, jq 1.6 or later and the [pinned tools and builds](spec/09-release-and-versioning.md#dependency-contract).
 The reference interpreter is Python 3.12.16 with uv 0.14.0. Use the root
-toolchain file, Node 22 and npm 10. Run commands from the root unless shown
+toolchain file, Node 22.24.0 from `.nvmrc` and npm 10. Run commands from the root unless shown
 otherwise. These setup commands need network access on an empty machine.
 
 ```sh
 make help
 make setup native
 cd rust && cargo fetch --locked && cd ..
-npm ci
 npx playwright install chromium
 ```
+
+Setup installs the browser driver from the root lock and the JavaScript
+checker from the separate `tools/` lock. The latter stays outside the three
+measurement locks. For Python and native work alone, `make setup-core native`
+omits both JavaScript installations.
 
 On Linux, use `npx playwright install --with-deps chromium` on a provisioned
 runner with access to system packages. Install the matching browser before
@@ -31,12 +39,14 @@ To test another supported interpreter, select `UV_PYTHON=3.11` or
 
 ```sh
 export UV_OFFLINE=1 CARGO_NET_OFFLINE=true HF_HUB_OFFLINE=1
-make check
-make wasm
-make parity e2e
-make docs
+make review
 git diff --exit-code
 ```
+
+Use `make check` for routine edits. The complete `make review` runs those
+checks, rebuilds the module, rejects a web diff, repeats parity, drives both
+pages and verifies the archives. The hosted jobs split the same targets by
+language and add the interpreter matrix and repository metadata checks.
 
 Review first checks the committed module. A rebuild uses the pinned
 toolchain, release profile, SIMD and stripped symbols. A changed local compiler output must
@@ -101,7 +111,8 @@ To repeat exclusion screening and rebuild the graph, continue in the same
 checkout. Use the [CPU environment](#recorded-cpu-run). Budget several
 hours for all shards and repeated planning. Keep the archived graph and
 registry in place. Do not start a second training run in an occupied run
-directory. Existing complete verified shards allow skipping the label step.
+directory. Skip `make labels` when reusing all 36 verified shards with
+their [original label receipt](#independent-training-replay).
 
 ```sh
 make labels SHARDS=36
@@ -291,9 +302,20 @@ Exporting the second final checkpoint produced the same 182,384 bytes and
 identical scale records. This is a repeatability check on one host. It
 provides no additional test observations.
 
-To repeat, use the same clean source revision for both runs. Copy only
-the verified `expert/`, `tasks/` and `labels/` trees to a fresh work
-directory. Set the global `--work` option for the second training command.
+To repeat, use the same clean source revision for both runs. In a fresh
+work directory, copy the verified `expert/`, `tasks/` and `labels/` trees.
+Include the matching `stages/label/<run_id>/manifest.json` and adjacent
+`settings.json`. Training checks the producer commit and the ordered shard
+receipts against this manifest. Missing it gives `E_INTEGRITY` on
+`label_parent` before training starts.
+
+For the released shards, the [label manifest](../results/runs/5ca7b093a51ff1411cb054f1764382b18371520c963193e5c7890c7cd9adc139/manifest.json)
+and [settings](../results/runs/5ca7b093a51ff1411cb054f1764382b18371520c963193e5c7890c7cd9adc139/settings.json)
+are public. For a new label run, use its own receipt. For a later export,
+also copy the same settings to `settings/<digest>.json` in the new work
+directory, using the manifest's `settings.sha256`. Leave `runs/` empty.
+
+Set the global `--work` option for the second training command.
 Run `checks/replay_training.py` with each work directory and compare
 `projection.npz`, `float.pt` and `final.pt` under `runs/z96_int8/` with
 `cmp`. Compare parsed metric rows in order. A changed input, source or

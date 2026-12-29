@@ -17,6 +17,7 @@ from jepa_pusht.records import exact, require
 REQUIRED = (
     "README.md",
     "SPEC.md",
+    "AGENTS.md",
     "CONTRIBUTING.md",
     "CODE_OF_CONDUCT.md",
     "SECURITY.md",

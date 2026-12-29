@@ -3,7 +3,9 @@ export function problem(code) {
   return Object.assign(new Error(code), { code });
 }
 
-const requireInput = (ok) => { if (!ok) throw problem("E_INPUT"); };
+const requireInput = ok => {
+  if (!ok) throw problem("E_INPUT");
+};
 const uint = (n, limit) => Number.isInteger(n) && n >= 0 && n < limit;
 const IMAGE = 64 * 64 * 3;
 
@@ -24,8 +26,9 @@ function budget(tuple, min) {
   const [s, k, i, std] = tuple;
   requireInput([s, k, i, std].every(Number.isInteger));
   if (s === 0 && k === 0 && i === 0 && std === 0) return;
-  requireInput(k >= 2 && k <= s && s <= 1024 && i >= 0 && i <= 64 &&
-               s * i <= 16384 && std >= min && std <= 65535);
+  requireInput(
+    k >= 2 && k <= s && s <= 1024 && i >= 0 && i <= 64 && s * i <= 16384 && std >= min && std <= 65535
+  );
 }
 
 export class Runtime {
@@ -64,19 +67,53 @@ export class Runtime {
       this.#free(at);
 
       const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
-      const u16 = (offset) => view.getUint16(offset, true);
-      const fields = [u16(48), u16(50), u16(52) * u16(54), u16(56), u16(58), u16(60),
-                      u16(62), u16(74), u16(76), (u16(6) >> 2) & 1, (u16(6) >> 1) & 1, raw.length];
+      const u16 = offset => view.getUint16(offset, true);
+      const fields = [
+        u16(48),
+        u16(50),
+        u16(52) * u16(54),
+        u16(56),
+        u16(58),
+        u16(60),
+        u16(62),
+        u16(74),
+        u16(76),
+        (u16(6) >> 2) & 1,
+        (u16(6) >> 1) & 1,
+        raw.length,
+      ];
       if (fields.some((value, i) => api.jepa_info(this.#model, i) !== value)) {
         throw problem("E_INTEGRITY");
       }
       const [size, latent, span, horizon, samples, elites, iters, initStd, minStd, smoke, proposal] = fields;
-      this.info = Object.freeze({ size, latent, span, horizon, samples, elites, iters, initStd, minStd,
-                                  smoke: !!smoke, proposal: !!proposal, bytes: raw.length });
+      this.info = Object.freeze({
+        size,
+        latent,
+        span,
+        horizon,
+        samples,
+        elites,
+        iters,
+        initStd,
+        minStd,
+        smoke: !!smoke,
+        proposal: !!proposal,
+        bytes: raw.length,
+      });
       for (const [name, length] of Object.entries({
-        obs: IMAGE, goal: IMAGE, actions: 100, env: 200, imagined: 12 * latent,
-        goalZ: latent * 2, z: latent * 2, hash: 64, cost: 8, state: 56, target: 56,
-      })) b[name] = this.#allocate(length);
+        obs: IMAGE,
+        goal: IMAGE,
+        actions: 100,
+        env: 200,
+        imagined: 12 * latent,
+        goalZ: latent * 2,
+        z: latent * 2,
+        hash: 64,
+        cost: 8,
+        state: 56,
+        target: 56,
+      }))
+        b[name] = this.#allocate(length);
       Object.freeze(this);
     } catch (error) {
       this.close();
@@ -136,8 +173,12 @@ export class Runtime {
   }
 
   #image(at, image) {
-    requireInput(image instanceof Uint8Array && image.constructor === Uint8Array && image.length === IMAGE &&
-                 image.buffer instanceof ArrayBuffer);
+    requireInput(
+      image instanceof Uint8Array &&
+        image.constructor === Uint8Array &&
+        image.length === IMAGE &&
+        image.buffer instanceof ArrayBuffer
+    );
     new Uint8Array(this.#api.memory.buffer, at, IMAGE).set(image);
   }
 
@@ -153,8 +194,22 @@ export class Runtime {
       const b = this.#p;
       this.#image(b.obs, obs);
       this.#image(b.goal, goal);
-      if (this.#api.jepa_plan(this.#model, b.obs, b.goal, seed, ...cem,
-          b.actions, b.env, b.imagined, b.goalZ, b.hash, b.cost) !== 0) this.#failure();
+      if (
+        this.#api.jepa_plan(
+          this.#model,
+          b.obs,
+          b.goal,
+          seed,
+          ...cem,
+          b.actions,
+          b.env,
+          b.imagined,
+          b.goalZ,
+          b.hash,
+          b.cost
+        ) !== 0
+      )
+        this.#failure();
       const env = this.#read(Int32Array, b.env);
       return {
         actions: this.#read(Int16Array, b.actions),
@@ -195,23 +250,26 @@ export class Runtime {
   simulator() {
     const handle = this.#call(() => this.#api.sim_new());
     if (!handle) throw problem("E_LIMIT");
-    const use = (fn) => {
+    const use = fn => {
       if (!this.#sims.has(sim)) throw problem("E_CLOSED");
       return this.#call(fn);
     };
     const sim = Object.freeze({
-      set: (state) => use(() => {
-        this.#state(this.#p.state, state);
-        this.#api.sim_set_state(handle, this.#p.state);
-      }),
-      get: () => use(() => {
-        this.#api.sim_get_state(handle, this.#p.state);
-        return Array.from(this.#read(Float64Array, this.#p.state));
-      }),
-      step: (action) => use(() => {
-        const [x, y] = vector(action, 2);
-        this.#api.sim_step(handle, x, y);
-      }),
+      set: state =>
+        use(() => {
+          this.#state(this.#p.state, state);
+          this.#api.sim_set_state(handle, this.#p.state);
+        }),
+      get: () =>
+        use(() => {
+          this.#api.sim_get_state(handle, this.#p.state);
+          return Array.from(this.#read(Float64Array, this.#p.state));
+        }),
+      step: action =>
+        use(() => {
+          const [x, y] = vector(action, 2);
+          this.#api.sim_step(handle, x, y);
+        }),
       close: () => {
         if (!this.#closed && this.#sims.has(sim)) {
           this.#call(() => this.#api.sim_free(handle));
@@ -239,8 +297,13 @@ export function planSeed(task, replan) {
 }
 
 export function latentDistance(a, b, at = 0) {
-  requireInput(a instanceof Int16Array && b instanceof Int16Array &&
-               uint(at, a.length) && b.length > 0 && at + b.length <= a.length);
+  requireInput(
+    a instanceof Int16Array &&
+      b instanceof Int16Array &&
+      uint(at, a.length) &&
+      b.length > 0 &&
+      at + b.length <= a.length
+  );
   let total = 0;
   for (let i = 0; i < b.length; i += 1) total += (a[at + i] - b[i]) ** 2;
   return Math.sqrt(total);

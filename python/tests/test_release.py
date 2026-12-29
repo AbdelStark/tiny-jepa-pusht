@@ -64,6 +64,9 @@ def test_publication_requires_a_successful_review_and_separate_write_job():
 
     ci = workflow("ci")
     assert all("permissions" not in job for job in ci["jobs"].values())
+    scorecard = ci["jobs"]["scorecard"]
+    assert scorecard["if"] == "github.event_name == 'push'"
+    assert scorecard["steps"][0]["with"]["publish_results"] == "false"
     build = workflow("release")
     assert build["on"]["workflow_dispatch"]["inputs"]["publish"]["default"] == "false"
     jobs = build["jobs"]
@@ -72,6 +75,12 @@ def test_publication_requires_a_successful_review_and_separate_write_job():
     source_ref = jobs["source"]["steps"][0]["with"]["ref"]
     assert source_ref == "refs/tags/${{ env.TAG_NAME }}"
     assert jobs["verify"]["steps"][0]["with"]["ref"] == "${{ needs.source.outputs.commit }}"
+    node = next(
+        step
+        for step in jobs["verify"]["steps"]
+        if step.get("uses", "").startswith("actions/setup-node@")
+    )
+    assert node["with"]["package-manager-cache"] == "false" and "cache" not in node["with"]
     publish = jobs["publish"]
     assert publish["needs"] == "verify" and publish["environment"] == "release-publication"
     assert publish["permissions"] == {"contents": "write"}

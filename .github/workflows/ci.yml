@@ -28,19 +28,19 @@ jobs:
     env:
       UV_PYTHON: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           version: '0.14.0'
           enable-cache: true
           cache-dependency-glob: python/uv.lock
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
-      - run: make setup native
+      - run: make setup-core native
       - run: make test-python
         env:
           UV_OFFLINE: '1'
@@ -51,17 +51,17 @@ jobs:
           UV_OFFLINE: '1'
           CARGO_NET_OFFLINE: 'true'
         run: |
-          make lint types package
+          make lint-python types package
           git diff --exit-code
 
   rust:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
       - run: cd rust && cargo fetch --locked
@@ -69,40 +69,53 @@ jobs:
         env:
           CARGO_NET_OFFLINE: 'true'
         run: |
-          make test-rust abi
-          cd rust
-          cargo fmt --check
-          cargo clippy --release --locked --all-targets -- -D warnings
-          cargo package --locked
+          make lint-rust test-rust abi
+          cd rust && cargo package --locked
 
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22.24.0'
+          node-version-file: .nvmrc
           cache: npm
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+          cache-dependency-path: |
+            package-lock.json
+            tools/package-lock.json
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           version: '0.14.0'
           enable-cache: true
           cache-dependency-glob: python/uv.lock
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
-      - run: npm ci && npx playwright install --with-deps chromium
       - run: make setup native
+      - run: npx playwright install --with-deps chromium
       - name: Compare committed and rebuilt runtimes before serving the page
         env:
           UV_OFFLINE: '1'
           CARGO_NET_OFFLINE: 'true'
         run: |
-          make parity evidence
+          make lint-web parity evidence
           make wasm
           make parity e2e
           git diff --exit-code -- web/
+
+  scorecard:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: scorecard.json
+          results_format: json
+          publish_results: false
+      - name: Show checks that need review
+        run: jq -r '.checks[] | select(.score < 10) | [.name, .score, .reason] | @tsv' scorecard.json

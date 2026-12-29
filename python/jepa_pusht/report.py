@@ -38,7 +38,7 @@ def _decimal(value: float, factor: int = 1) -> str:
 def _time(row: ResultRecord) -> str:
     plans = row["plans"]
     if plans is None:
-        return "—"
+        return "N/A"
     return f"{_decimal(plans['p50_ms'])} per {plans['unit']}"
 
 
@@ -54,11 +54,13 @@ def table(decision: Decision, rows: Rows) -> str:
         row = rows[group, system]
         lo, hi = row["wilson_95"]
         size = BYTES[system]
-        native = str(lookup(row["manifest"]["inputs"], RUNTIME)["size"]) if system == MODEL else "—"
+        native = (
+            str(lookup(row["manifest"]["inputs"], RUNTIME)["size"]) if system == MODEL else "N/A"
+        )
         lines.append(
             f"| {group} | [{system}](results/{group}/{system}.json) | {row['successes']}/{row['n']} "
-            f"| {_decimal(row['success_rate'], 100)}% | {_decimal(lo, 100)}–{_decimal(hi, 100)}% "
-            f"| {len(row['by_demo'])} | {size or '—'} | {native} | {_time(row)} |"
+            f"| {_decimal(row['success_rate'], 100)}% | {_decimal(lo, 100)}% to {_decimal(hi, 100)}% "
+            f"| {len(row['by_demo'])} | {size or 'N/A'} | {native} | {_time(row)} |"
         )
     lines.extend(
         [

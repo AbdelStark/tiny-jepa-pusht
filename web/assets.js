@@ -12,22 +12,27 @@ const FILES = {
 
 export const u32 = n => Number.isInteger(n) && n >= 0 && n < 2 ** 32;
 export const hash = value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
-export const check = (ok, code = "E_SCHEMA") => { if (!ok) throw problem(code); };
+export const check = (ok, code = "E_SCHEMA") => {
+  if (!ok) throw problem(code);
+};
 
 export function fields(obj, names) {
   check(obj && Object.getPrototypeOf(obj) === Object.prototype);
   const keys = names ? names.split(" ") : [];
-  check(Object.keys(obj).length === keys.length && keys.every(k => Object.hasOwn(obj,k)));
+  check(Object.keys(obj).length === keys.length && keys.every(k => Object.hasOwn(obj, k)));
 }
 
 function record(obj, kind, names) {
   if (Object.hasOwn(obj, "extensions")) {
     const ext = obj.extensions;
-    check(ext && Object.getPrototypeOf(ext) === Object.prototype &&
-          Object.values(ext).every(x => x === null || typeof x !== "object"));
+    check(
+      ext &&
+        Object.getPrototypeOf(ext) === Object.prototype &&
+        Object.values(ext).every(x => x === null || typeof x !== "object")
+    );
     names += " extensions";
   }
-  fields(obj, "schema kind " + names);
+  fields(obj, `schema kind ${names}`);
   check(obj.schema === 1 && obj.kind === kind);
 }
 
@@ -63,13 +68,13 @@ export function validateTask(task) {
 
 export function validateBundle(meta) {
   record(meta, "bundle", "model module tasks status registry_sha256 gate_sha256 runtime_commit");
-  check(["fixture","candidate","released"].includes(meta.status));
+  check(["fixture", "candidate", "released"].includes(meta.status));
   check(typeof meta.runtime_commit === "string" && /^[0-9a-f]{40}$/.test(meta.runtime_commit));
-  for (const [k,[name,max]] of Object.entries(FILES)) {
+  for (const [k, [name, max]] of Object.entries(FILES)) {
     const ref = meta[k];
-    fields(ref,"path size sha256");
-    check(ref.path === "web/" + name && hash(ref.sha256));
-    check(u32(ref.size) && ref.size > 0 && ref.size <= max,"E_LIMIT");
+    fields(ref, "path size sha256");
+    check(ref.path === `web/${name}` && hash(ref.sha256));
+    check(u32(ref.size) && ref.size > 0 && ref.size <= max, "E_LIMIT");
   }
   for (const id of [meta.registry_sha256, meta.gate_sha256]) {
     check(hash(id) || (meta.status !== "released" && id === null));
@@ -79,8 +84,17 @@ export function validateBundle(meta) {
 
 async function download(name, max, expected) {
   const url = new URL(name, import.meta.url);
-  const response = await fetch(url, { mode:"same-origin", credentials:"omit", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(30000) });
-  check(response.ok && response.body && (!response.url || new URL(response.url).origin === url.origin), "E_FETCH");
+  const response = await fetch(url, {
+    mode: "same-origin",
+    credentials: "omit",
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(30000),
+  });
+  check(
+    response.ok && response.body && (!response.url || new URL(response.url).origin === url.origin),
+    "E_FETCH"
+  );
   if (name.endsWith(".wasm")) {
     check(response.headers.get("Content-Type")?.split(";")[0].trim() === "application/wasm", "E_FORMAT");
   }
@@ -93,11 +107,13 @@ async function download(name, max, expected) {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      check(length + value.length <= max,"E_LIMIT");
+      check(length + value.length <= max, "E_LIMIT");
       out.set(value, length);
       length += value.length;
     }
-  } finally { await reader.cancel(); }
+  } finally {
+    await reader.cancel();
+  }
   const raw = out.subarray(0, length);
   if (expected) {
     check(length === expected.size, "E_INTEGRITY");
@@ -110,8 +126,14 @@ async function download(name, max, expected) {
 
 export async function evidence() {
   const [stats, traces] = await Promise.all([
-    download("comparison.json", 29545, {size:29545, sha256:"da710ea4f85aabc73e232ceae98c80be5d3091d849dce6dfe5d2f64ae66046a3"}),
-    download("replays.json", 203493, {size:203493, sha256:"91f5563778567c1c521e548958d6f27ee306418e834b64754d6bda5ad94f5669"})
+    download("comparison.json", 29545, {
+      size: 29545,
+      sha256: "da710ea4f85aabc73e232ceae98c80be5d3091d849dce6dfe5d2f64ae66046a3",
+    }),
+    download("replays.json", 203493, {
+      size: 203493,
+      sha256: "91f5563778567c1c521e548958d6f27ee306418e834b64754d6bda5ad94f5669",
+    }),
   ]);
   const db = decode(stats);
   const replays = decode(traces);
@@ -124,13 +146,13 @@ export async function assets(full) {
   const meta = validateBundle(decode(await download("bundle.json", MAX_JSON)));
   const get = k => download(FILES[k][0], FILES[k][1], meta[k]);
   const tasks = decode(await get("tasks"));
-  record(tasks,"demo_tasks","pairs_sha256 selection_seed rows");
+  record(tasks, "demo_tasks", "pairs_sha256 selection_seed rows");
   check(tasks.pairs_sha256 === PAIRS && tasks.selection_seed === 0);
   const { rows } = tasks;
   check(Array.isArray(rows) && rows.length > 0 && rows.length <= 50);
   check(new Set(rows.map(t => validateTask(t).id)).size === rows.length);
   check(meta.status !== "released" || rows.length === 50);
-  check(rows.length !== 50 || meta.tasks.sha256 === ALL_TASKS,"E_INTEGRITY");
+  check(rows.length !== 50 || meta.tasks.sha256 === ALL_TASKS, "E_INTEGRITY");
   if (!full) return { meta, rows };
   const [wasm, model] = await Promise.all([get("module"), get("model")]);
   return { meta, rows, wasm, model };

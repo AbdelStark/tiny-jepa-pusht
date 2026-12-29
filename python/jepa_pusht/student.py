@@ -6,7 +6,7 @@ import itertools
 import pickle
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import torch
 import torch.nn.functional as F
@@ -67,6 +67,8 @@ class StudentConfig:
 class QuantConv(nn.Conv2d):
     """3x3 stride-2 convolution; fake-quantizes its weight when ``bits`` is set."""
 
+    bias: nn.Parameter
+
     def __init__(self, in_channels: int, out_channels: int) -> None:
         super().__init__(in_channels, out_channels, 3, stride=2, padding=1)
         self.bits = 0
@@ -76,12 +78,21 @@ class QuantConv(nn.Conv2d):
 
 
 class QuantLinear(nn.Linear):
+    bias: nn.Parameter
+
     def __init__(self, in_features: int, out_features: int) -> None:
         super().__init__(in_features, out_features)
         self.bits = 0
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return F.linear(x, fake_quant(self.weight, self.bits), self.bias)
+
+
+if TYPE_CHECKING:
+    # Student always constructs affine norms with running statistics.
+    class _TrackedNorm(nn.BatchNorm2d):
+        running_mean: torch.Tensor
+        running_var: torch.Tensor
 
 
 class Student(nn.Module):
@@ -97,8 +108,9 @@ class Student(nn.Module):
         self.pred = nn.ModuleList(
             [QuantLinear(d + ACTION_SPAN, h), QuantLinear(h, h), QuantLinear(h, d)]
         )
-        nn.init.zeros_(self.pred[2].weight)
-        nn.init.zeros_(self.pred[2].bias)
+        output = cast(QuantLinear, self.pred[2])
+        nn.init.zeros_(output.weight)
+        nn.init.zeros_(output.bias)
         self.prop = nn.ModuleList([QuantLinear(2 * d, p), QuantLinear(p, PLAN_LEN)]) if p else None
 
     def encode(self, images: torch.Tensor) -> torch.Tensor:
@@ -114,7 +126,8 @@ class Student(nn.Module):
         x = (2.0 * images.permute(0, 3, 1, 2).float() - 255.0) / 255.0
         for conv, norm in zip(self.convs, self.norms):
             x = F.relu(norm(conv(x)))
-        return self.fc(x.flatten(1))
+        encoded: torch.Tensor = self.fc(x.flatten(1))
+        return encoded
 
     def step(self, z: torch.Tensor, block: torch.Tensor) -> torch.Tensor:
         if (
@@ -128,7 +141,8 @@ class Student(nn.Module):
         ):
             fail("E_INPUT", "step")
         h = F.relu(self.pred[0](torch.cat([z, block], dim=-1)))
-        return z + self.pred[2](F.relu(self.pred[1](h)))
+        delta: torch.Tensor = self.pred[2](F.relu(self.pred[1](h)))
+        return z + delta
 
     def rollout(self, z: torch.Tensor, blocks: torch.Tensor) -> torch.Tensor:
         """z (N, D), blocks (N, T, span) -> latents after each block (N, T, D)."""
@@ -150,7 +164,8 @@ class Student(nn.Module):
             or goal.device != z.device
         ):
             fail("E_INPUT", "proposal")
-        return self.prop[1](F.relu(self.prop[0](torch.cat([z, goal], dim=-1))))
+        proposal: torch.Tensor = self.prop[1](F.relu(self.prop[0](torch.cat([z, goal], dim=-1))))
+        return proposal
 
     @torch.no_grad()
     def fuse_batchnorm(self) -> None:
@@ -161,13 +176,16 @@ class Student(nn.Module):
             return
         if not all(isinstance(n, nn.BatchNorm2d) and not n.training for n in self.norms):
             fail("E_CONFIG", "fusion")
-        for norm in self.norms:
+        for layer in self.norms:
+            norm = cast("_TrackedNorm", layer)
             if not all(
                 torch.isfinite(t).all()
                 for t in (norm.weight, norm.bias, norm.running_mean, norm.running_var)
             ) or not torch.all(norm.running_var + norm.eps > 0):
                 fail("E_NUMERIC", "fusion")
-        for i, (conv, norm) in enumerate(zip(self.convs, self.norms, strict=True)):
+        for i, (kernel, layer) in enumerate(zip(self.convs, self.norms, strict=True)):
+            conv = cast(QuantConv, kernel)
+            norm = cast("_TrackedNorm", layer)
             gain = norm.weight / torch.sqrt(norm.running_var + norm.eps)
             conv.weight.mul_(gain.view(-1, 1, 1, 1))
             conv.bias.copy_((conv.bias - norm.running_mean) * gain + norm.bias)
@@ -180,14 +198,14 @@ class Student(nn.Module):
             if isinstance(module, QuantConv | QuantLinear):
                 module.bits = bits
 
-    def quant_layers(self) -> dict[str, nn.Module]:
+    def quant_layers(self) -> dict[str, QuantConv | QuantLinear]:
         """Deployed layer name -> module, in file order."""
         layers = {f"enc.conv{i}": m for i, m in enumerate(self.convs)}
         layers["enc.fc"] = self.fc
         layers |= {f"pred.fc{i}": m for i, m in enumerate(self.pred)}
         if self.prop is not None:
             layers |= {f"prop.fc{i}": m for i, m in enumerate(self.prop)}
-        return layers
+        return cast(dict[str, QuantConv | QuantLinear], layers)
 
 
 def validate_state(student: Student, state: dict[str, torch.Tensor]) -> None:

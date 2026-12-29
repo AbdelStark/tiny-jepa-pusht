@@ -5,16 +5,20 @@ and [specification](SPEC.md). Link one issue, cite the affected decision
 and describe the smallest observable change. A change to a contract needs
 a matching chapter and RFC edit. Respect the [code of conduct](CODE_OF_CONDUCT.md).
 Send vulnerabilities through [private intake](SECURITY.md#private-reporting).
+The [contributor guide](AGENTS.md) has a single-test example and a map of
+the source tree. Give each commit an imperative subject and explain any
+change to a public contract in its body.
 
 ## Before review
 
 1. Follow [provisioning](docs/REPRODUCE.md#provisioning). Run `make check`
    from the root with downloads disabled. Reproduce the failure first.
    Add a focused regression for the public entry point and edge cases.
-2. Run `make wasm`, then `make parity e2e` for runtime, rendering or page
-   changes. Compare committed and rebuilt module results. Stage the source
-   change first so the receipt identifies the runtime commit. Regenerate
-   the receipt in its own subsequent commit.
+2. Run `make review` on a clean tree for runtime, rendering, page or package
+   changes. Compare committed and rebuilt module results. For a runtime
+   change, commit the source first so the receipt identifies that commit.
+   Run `make wasm`, inspect the byte changes and commit the regenerated
+   receipt separately before the full review.
 3. Include commands, results, errors and skipped checks in the review.
    State version, schema, ABI, security, dependency, licence, migration,
    byte and measurement effects. Run `git diff --check`. Exclude `work/`,

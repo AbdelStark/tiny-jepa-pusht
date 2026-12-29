@@ -1,6 +1,7 @@
 // Requests are scoped to one generation. A superseded call always settles exactly once.
-import { problem } from "./runtime.js";
+
 import { u32 } from "./assets.js";
+import { problem } from "./runtime.js";
 
 export class Session {
   #worker;
@@ -22,7 +23,7 @@ export class Session {
       if (!data || !u32(data.id) || !u32(data.generation)) return this.close(problem("E_WORKER"));
       const item = this.#pending.get(data.id);
       if (!item || data.generation !== this.generation) return;
-      if (Object.hasOwn(data,"error") || !Object.hasOwn(data,"result")) {
+      if (Object.hasOwn(data, "error") || !Object.hasOwn(data, "result")) {
         const code = data.error?.code;
         this.close(problem(/^E_[A-Z_]{1,24}$/.test(code) ? code : "E_WORKER"));
         return;
@@ -34,7 +35,7 @@ export class Session {
   }
 
   #reject(error) {
-    for (const {reject,timer} of this.#pending.values()) {
+    for (const { reject, timer } of this.#pending.values()) {
       clearTimeout(timer);
       reject(error);
     }
@@ -55,11 +56,14 @@ export class Session {
       this.close(problem("E_LIMIT"));
       throw problem("E_LIMIT");
     }
-    return new Promise((resolve,reject) => {
-      const timer = setTimeout(() => this.close(problem("E_WORKER")),30000);
-      this.#pending.set(id,{resolve,reject,timer});
-      try { this.#worker.postMessage({id,generation,type,args}); }
-      catch { this.close(problem("E_WORKER")); }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => this.close(problem("E_WORKER")), 30000);
+      this.#pending.set(id, { resolve, reject, timer });
+      try {
+        this.#worker.postMessage({ id, generation, type, args });
+      } catch {
+        this.close(problem("E_WORKER"));
+      }
     });
   }
 

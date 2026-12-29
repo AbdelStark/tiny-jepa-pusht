@@ -37,6 +37,26 @@ Publish the fix under a new immutable version. Coordinate a redacted advisory
 with affected ranges, digests, workarounds, upgrade steps and credit by
 consent. Never reuse a version or quietly replace an archive.
 
+## Research dependencies
+
+The [measured Python environment](python/uv.lock) contains versions with
+published security advisories. To try the controller without installing
+that environment, run `make serve` and open [the local demo](http://127.0.0.1:8080/).
+
+For research replay, use a disposable, unprivileged environment without
+personal credentials, shared caches or sensitive mounts. Install from
+the reviewed locks. Limit downloads to provisioning and the verified
+data stage, then disconnect external networking. Offline package flags
+alone do not enforce network isolation. Use only the pinned inputs and
+checkpoints that you produced or verified independently.
+
+Run `(cd python && uv audit --locked)` and `npm audit` during an online
+dependency review. Check affected versions, import paths and fixes before
+assessing exposure. Record the decision even when a package is transitive.
+A refreshed dependency set needs [new verification](docs/spec/09-release-and-versioning.md#dependency-contract).
+Preserve the producer locks and signed releases. Never bypass an evidence
+mismatch to accept a dependency update.
+
 ## Support
 
 We patch the latest stable minor. Older versions require an upgrade.

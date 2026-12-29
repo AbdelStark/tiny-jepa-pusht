@@ -9,11 +9,12 @@ information and disruption of other people's work are unacceptable. These
 expectations apply in project discussions, reviews and spaces where people
 represent the project.
 
-Report harmful conduct privately to a repository maintainer through a
-contact channel listed on their public profile. If the maintainer is
-involved or no private channel is available, use the platform's abuse
-report on the offending content. Keep names and sensitive evidence out of
-public issues. Include links, dates and the requested outcome if safe.
+Report harmful conduct privately through a contact channel offered by
+the [maintainer](https://github.com/AbdelStark). If the maintainer is
+involved or no private channel is available, use the
+[abuse reporting form or in-product report](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam).
+Keep names and sensitive evidence out of public issues. Include links,
+dates and the requested outcome if safe.
 
 Maintainers restrict details to those handling the report, avoid conflicts
 of interest and prohibit retaliation. Depending on severity, maintainers
