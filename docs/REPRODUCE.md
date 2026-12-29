@@ -111,7 +111,8 @@ To repeat exclusion screening and rebuild the graph, continue in the same
 checkout. Use the [CPU environment](#recorded-cpu-run). Budget several
 hours for all shards and repeated planning. Keep the archived graph and
 registry in place. Do not start a second training run in an occupied run
-directory. Existing complete verified shards allow skipping the label step.
+directory. Skip `make labels` when reusing all 36 verified shards with
+their [original label receipt](#independent-training-replay).
 
 ```sh
 make labels SHARDS=36
@@ -301,9 +302,20 @@ Exporting the second final checkpoint produced the same 182,384 bytes and
 identical scale records. This is a repeatability check on one host. It
 provides no additional test observations.
 
-To repeat, use the same clean source revision for both runs. Copy only
-the verified `expert/`, `tasks/` and `labels/` trees to a fresh work
-directory. Set the global `--work` option for the second training command.
+To repeat, use the same clean source revision for both runs. In a fresh
+work directory, copy the verified `expert/`, `tasks/` and `labels/` trees.
+Include the matching `stages/label/<run_id>/manifest.json` and adjacent
+`settings.json`. Training checks the producer commit and the ordered shard
+receipts against this manifest. Missing it gives `E_INTEGRITY` on
+`label_parent` before training starts.
+
+For the released shards, the [label manifest](../results/runs/5ca7b093a51ff1411cb054f1764382b18371520c963193e5c7890c7cd9adc139/manifest.json)
+and [settings](../results/runs/5ca7b093a51ff1411cb054f1764382b18371520c963193e5c7890c7cd9adc139/settings.json)
+are public. For a new label run, use its own receipt. For a later export,
+also copy the same settings to `settings/<digest>.json` in the new work
+directory, using the manifest's `settings.sha256`. Leave `runs/` empty.
+
+Set the global `--work` option for the second training command.
 Run `checks/replay_training.py` with each work directory and compare
 `projection.npz`, `float.pt` and `final.pt` under `runs/z96_int8/` with
 `cmp`. Compare parsed metric rows in order. A changed input, source or
