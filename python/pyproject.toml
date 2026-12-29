@@ -1,7 +1,7 @@
 [project]
 name = "jepa-pusht"
 version = "1.1.0"
-description = "A byte-scale JEPA world model for Push-T with bit-exact integer planning"
+description = "A distilled JEPA-style world model and integer planner for simulated Push-T"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 license = "MIT"
@@ -18,6 +18,13 @@ dependencies = [
   "torchvision>=0.19",
   "transformers>=4.50,<5",
 ]
+
+[project.urls]
+Homepage = "https://abdelstark.github.io/tiny-jepa-pusht/"
+Repository = "https://github.com/AbdelStark/tiny-jepa-pusht"
+Documentation = "https://github.com/AbdelStark/tiny-jepa-pusht/blob/main/docs/REPRODUCE.md"
+Issues = "https://github.com/AbdelStark/tiny-jepa-pusht/issues"
+Changelog = "https://github.com/AbdelStark/tiny-jepa-pusht/blob/main/CHANGELOG.md"
 
 [project.scripts]
 jepa-pusht = "jepa_pusht.cli:main"
