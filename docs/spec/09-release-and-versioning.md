@@ -76,8 +76,13 @@ This keeps the measured dependency bytes fixed across a release bump.
 
 Pin reusable CI steps by immutable commit matching the existing interface
 generations for checkout v4, environment setup v6, Rust cache v2, Node setup
-v4, page artifact v3 and deploy v4. Review the [workflow manifests](../../.github/workflows/)
-at pin time. Declare any new step with its full revision and purpose.
+v7, archive upload and download v4, page artefact v3 and deploy v4.
+Disable automatic package caching during release verification. Record the
+reviewed version beside each revision in the [workflows](../../.github/workflows/).
+The read-only Scorecard v2 check reports maintenance risks on main without
+publishing results or participating in release qualification.
+Review action updates weekly. For the three measured locks, review security
+updates separately and requalify changes against the producer evidence.
 The [research source pins](../rfcs/RFC-0001-inputs-and-tasks.md#pins) are
 separate. No remote service or model download belongs in default tests.
 
