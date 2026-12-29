@@ -6,6 +6,10 @@ can pass routine review. Its demo and test graphs carry no scientific claim.
 
 ## Provisioning
 
+Read the [dependency advisory and isolation guidance](../SECURITY.md#research-dependencies)
+before installing the measured environment. The local browser demonstration
+only needs Python 3 to serve the files in `web/`.
+
 Use a full source clone with history. Source and freeze records refer to
 commits. A shallow clone or a flattened history can invalidate evidence.
 Use a POSIX host with a C11 compiler, jq 1.6 or later and the [pinned tools and builds](spec/09-release-and-versioning.md#dependency-contract).
