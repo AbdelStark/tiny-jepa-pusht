@@ -154,6 +154,7 @@ def test_repeatable_report(corpus, monkeypatch, capfd):
     readme, svg = corpus / "README.md", corpus / report.SVG
     first = [x.read_bytes() for x in (readme, svg)]
     assert b"29/500" in first[0] and b"5.8%" in first[0] and b"per batch" in first[0]
+    assert b"% to " in first[0] and b"| N/A | N/A | N/A |" in first[0]
     assert b"dc:date" not in first[1] and b"<path" in first[1]
     assert all(line == line.rstrip() for line in first[1].splitlines())
     with rc_context({"axes.facecolor": "red", "figure.facecolor": "blue"}):

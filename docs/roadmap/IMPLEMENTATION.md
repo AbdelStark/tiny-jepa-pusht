@@ -1,4 +1,4 @@
-# Implementation Tracker — 2026-12-28
+# Implementation Tracker (2026-12-28)
 
 [Specification PR #3](https://github.com/AbdelStark/tiny-jepa-pusht/pull/3) defines v1 at
 [`a5ee928394`](https://github.com/AbdelStark/tiny-jepa-pusht/blob/a5ee928394fb6a2db9847b362a48e4cc86e5892c/SPEC.md). The [current index](../../SPEC.md)
